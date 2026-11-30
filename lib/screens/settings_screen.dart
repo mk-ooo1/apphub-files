@@ -21,6 +21,7 @@ import '../models/user_profile.dart';
 import '../models/subscription_plan.dart';
 import '../widgets/calculator_sheet.dart';
 import 'inventory_screen.dart';
+import 'purchase_lists_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -505,6 +506,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           
           const _SectionHeader(title: 'App Preferences'),
+          ListTile(
+            leading: const Icon(Icons.checklist_outlined),
+            title: const Text('Bills & Purchase Lists'),
+            subtitle: const Text('Manage home, shop restock & utility bill checklists'),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const PurchaseListsScreen()),
+            ),
+          ),
           ListTile(
             leading: const Icon(Icons.inventory_2_outlined),
             title: const Text('Inventory & Stock Management'),

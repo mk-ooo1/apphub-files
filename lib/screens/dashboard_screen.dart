@@ -19,6 +19,7 @@ import 'split_bill_screen.dart';
 import 'reminders_screen.dart';
 import 'settings_screen.dart';
 import 'inventory_screen.dart';
+import 'purchase_lists_screen.dart';
 import '../services/security_service.dart';
 import '../models/user_profile.dart';
 import '../widgets/calculator_sheet.dart';
@@ -47,6 +48,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
         appBar: AppBar(
           title: Text(l10n.moneyManage),
           actions: [
+            IconButton(
+              icon: const Icon(Icons.checklist_outlined),
+              tooltip: 'Bills & Purchase Lists',
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const PurchaseListsScreen()),
+              ),
+            ),
             IconButton(
               icon: const Icon(Icons.inventory_2_outlined),
               tooltip: 'Inventory & Stock',
