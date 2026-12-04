@@ -3,7 +3,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 class PurchaseListItem {
   final String id;
   final String name;
-  final double amount;
+  final double amount; // Estimated / Initial Price
+  final double? actualAmount; // Purchase Time / Paid Price
   final double quantity;
   final String unit;
   final bool isDone;
@@ -13,18 +14,22 @@ class PurchaseListItem {
     required this.id,
     required this.name,
     this.amount = 0.0,
+    this.actualAmount,
     this.quantity = 1.0,
     this.unit = 'Pcs',
     this.isDone = false,
     this.category,
   });
 
-  double get totalPrice => amount * quantity;
+  double get effectivePrice => (isDone && actualAmount != null && actualAmount! > 0) ? actualAmount! : amount;
+  double get totalPrice => effectivePrice * quantity;
+  double get estimatedTotalPrice => amount * quantity;
 
   PurchaseListItem copyWith({
     String? id,
     String? name,
     double? amount,
+    double? actualAmount,
     double? quantity,
     String? unit,
     bool? isDone,
@@ -34,6 +39,7 @@ class PurchaseListItem {
       id: id ?? this.id,
       name: name ?? this.name,
       amount: amount ?? this.amount,
+      actualAmount: actualAmount ?? this.actualAmount,
       quantity: quantity ?? this.quantity,
       unit: unit ?? this.unit,
       isDone: isDone ?? this.isDone,
@@ -46,6 +52,7 @@ class PurchaseListItem {
       'id': id,
       'name': name,
       'amount': amount,
+      'actualAmount': actualAmount,
       'quantity': quantity,
       'unit': unit,
       'isDone': isDone,
@@ -58,6 +65,7 @@ class PurchaseListItem {
       id: map['id'] ?? '',
       name: map['name'] ?? '',
       amount: (map['amount'] ?? 0.0).toDouble(),
+      actualAmount: map['actualAmount'] != null ? (map['actualAmount'] as num).toDouble() : null,
       quantity: (map['quantity'] ?? 1.0).toDouble(),
       unit: map['unit'] ?? 'Pcs',
       isDone: map['isDone'] == true,
@@ -86,7 +94,7 @@ class PurchaseList {
   int get totalItems => items.length;
   int get completedItems => items.where((i) => i.isDone).length;
   double get progressPercentage => totalItems == 0 ? 0.0 : completedItems / totalItems;
-  double get totalEstimatedCost => items.fold(0.0, (sum, i) => sum + i.totalPrice);
+  double get totalEstimatedCost => items.fold(0.0, (sum, i) => sum + i.estimatedTotalPrice);
   double get totalSpentCost => items.where((i) => i.isDone).fold(0.0, (sum, i) => sum + i.totalPrice);
 
   Map<String, dynamic> toMap() {

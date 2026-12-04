@@ -32,10 +32,80 @@ class _PurchaseListDetailScreenState extends State<PurchaseListDetailScreen> {
   }
 
   void _toggleItem(int index) {
+    final item = _currentList.items[index];
+
+    if (!item.isDone) {
+      final priceCtrl = TextEditingController(
+        text: (item.actualAmount != null && item.actualAmount! > 0)
+            ? item.actualAmount!.toStringAsFixed(2)
+            : (item.amount > 0 ? item.amount.toStringAsFixed(2) : ''),
+      );
+
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Row(
+            children: [
+              const Icon(Icons.shopping_cart_checkout, color: AppColors.primary),
+              const SizedBox(width: 8),
+              Expanded(child: Text('Purchase Price: ${item.name}', style: const TextStyle(fontSize: 16))),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Estimated Price: ${item.amount > 0 ? _currency.format(item.estimatedTotalPrice) : "Not set"}',
+                style: const TextStyle(fontSize: 12, color: Colors.grey),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: priceCtrl,
+                autofocus: true,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(
+                  labelText: 'Actual Purchase / Paid Price (₹)',
+                  prefixText: '₹ ',
+                  border: OutlineInputBorder(),
+                  helperText: 'Enter actual amount paid at counter',
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                _applyToggle(index, item.amount);
+              },
+              child: const Text('Use Estimated'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
+              onPressed: () {
+                final actual = double.tryParse(priceCtrl.text.trim()) ?? item.amount;
+                Navigator.pop(ctx);
+                _applyToggle(index, actual);
+              },
+              child: const Text('Confirm & Mark Paid'),
+            ),
+          ],
+        ),
+      );
+    } else {
+      _applyToggle(index, null, setDone: false);
+    }
+  }
+
+  void _applyToggle(int index, double? actualAmount, {bool setDone = true}) {
     setState(() {
       final updatedItems = List<PurchaseListItem>.from(_currentList.items);
       final item = updatedItems[index];
-      updatedItems[index] = item.copyWith(isDone: !item.isDone);
+      updatedItems[index] = item.copyWith(
+        isDone: setDone,
+        actualAmount: setDone ? actualAmount : item.actualAmount,
+      );
       _currentList = PurchaseList(
         id: _currentList.id,
         title: _currentList.title,
@@ -309,10 +379,12 @@ class _PurchaseListDetailScreenState extends State<PurchaseListDetailScreen> {
                             ),
                           ),
                           subtitle: Text(
-                            'Qty: ${item.quantity % 1 == 0 ? item.quantity.toInt() : item.quantity} ${item.unit} ${item.amount > 0 ? "| Price: ${_currency.format(item.totalPrice)}" : ""}',
+                            'Qty: ${item.quantity % 1 == 0 ? item.quantity.toInt() : item.quantity} ${item.unit} | '
+                            '${item.isDone ? "Paid: ${_currency.format(item.totalPrice)} (Est: ${_currency.format(item.estimatedTotalPrice)})" : "Est: ${_currency.format(item.estimatedTotalPrice)}"}',
                             style: TextStyle(
                               fontSize: 12,
-                              decoration: item.isDone ? TextDecoration.lineThrough : null,
+                              color: item.isDone ? AppColors.got : null,
+                              fontWeight: item.isDone ? FontWeight.bold : FontWeight.normal,
                             ),
                           ),
                           secondary: IconButton(

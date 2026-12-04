@@ -346,13 +346,18 @@ class _InventoryScreenState extends State<InventoryScreen> {
         stream: _service.watchProducts(),
         builder: (context, snapshot) {
           if (snapshot.hasError) {
-            return Center(child: Text('Error loading inventory: ${snapshot.error}'));
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24.0),
+                child: Text('Error loading inventory: ${snapshot.error}', textAlign: TextAlign.center),
+              ),
+            );
           }
-          if (!snapshot.hasData) {
+          if (!snapshot.hasData && snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
           }
 
-          final allProducts = snapshot.data!;
+          final allProducts = snapshot.data ?? [];
 
           // Summary Metrics
           final lowStockCount = allProducts.where((p) => p.isLowStock).length;
@@ -583,11 +588,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
                             decoration: BoxDecoration(
                               color: bgTint,
                               borderRadius: BorderRadius.circular(16),
-                              border: Border(
-                                left: BorderSide(color: statusColor, width: 6),
-                                top: BorderSide(color: statusColor.withValues(alpha: 0.2), width: 1),
-                                right: BorderSide(color: statusColor.withValues(alpha: 0.2), width: 1),
-                                bottom: BorderSide(color: statusColor.withValues(alpha: 0.2), width: 1),
+                              border: Border.all(
+                                color: statusColor.withValues(alpha: 0.3),
+                                width: 1.2,
                               ),
                               boxShadow: [
                                 BoxShadow(
@@ -597,17 +600,26 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                 ),
                               ],
                             ),
-                            child: Material(
-                              color: Colors.transparent,
+                            child: ClipRRect(
                               borderRadius: BorderRadius.circular(16),
-                              clipBehavior: Clip.antiAlias,
-                              child: InkWell(
-                                onTap: () => _openQuickAdjustSheet(product),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(14.0),
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
+                              child: IntrinsicHeight(
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    Container(
+                                      width: 6,
+                                      color: statusColor,
+                                    ),
+                                    Expanded(
+                                      child: Material(
+                                        color: Colors.transparent,
+                                        child: InkWell(
+                                          onTap: () => _openQuickAdjustSheet(product),
+                                          child: Padding(
+                                            padding: const EdgeInsets.all(14.0),
+                                            child: Column(
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              children: [
                                   // Product Header with Name, Category/SKU, Traffic Light Pill & Menu
                                   Row(
                                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -837,8 +849,13 @@ class _InventoryScreenState extends State<InventoryScreen> {
                             ),
                           ),
                         ),
-                      );
-                    },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
                   ),
               ),
             ],
@@ -976,6 +993,9 @@ class _StockQuickAdjustSheet extends StatefulWidget {
 class _StockQuickAdjustSheetState extends State<_StockQuickAdjustSheet> {
   late double _delta = widget.initialDelta;
   final _noteCtrl = TextEditingController();
+  late final _sellPriceCtrl = TextEditingController(
+    text: widget.product.sellPrice > 0 ? widget.product.sellPrice.toStringAsFixed(2) : '',
+  );
   late final _customDeltaCtrl = TextEditingController(
     text: _delta == 0 ? '0' : (_delta % 1 == 0 ? _delta.toInt().toString() : _delta.toStringAsFixed(1)),
   );
@@ -983,6 +1003,7 @@ class _StockQuickAdjustSheetState extends State<_StockQuickAdjustSheet> {
   @override
   void dispose() {
     _noteCtrl.dispose();
+    _sellPriceCtrl.dispose();
     _customDeltaCtrl.dispose();
     super.dispose();
   }
@@ -1198,14 +1219,34 @@ class _StockQuickAdjustSheetState extends State<_StockQuickAdjustSheet> {
             ),
             const SizedBox(height: 16),
 
-            // Reason / Note Field
-            TextField(
-              controller: _noteCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Note / Reason (e.g. Sale, Supplier Delivery, Damage)',
-                border: OutlineInputBorder(),
-                isDense: true,
-              ),
+            // Reason / Note & Optional Manual Sell Price Fields
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _noteCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Note / Reason (Optional)',
+                      hintText: 'e.g. Sale, Restock',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    controller: _sellPriceCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(
+                      labelText: 'Update Sell Price (₹)',
+                      prefixText: '₹ ',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 18),
 
@@ -1226,12 +1267,17 @@ class _StockQuickAdjustSheetState extends State<_StockQuickAdjustSheet> {
                             ? StockLogType.stockIn
                             : (_delta < 0 ? StockLogType.stockOut : StockLogType.adjustment);
 
+                        final newSellPrice = double.tryParse(_sellPriceCtrl.text.trim());
+
                         Navigator.pop(context);
                         await widget.service.adjustStock(
                           product: widget.product,
                           changeQty: _delta.abs(),
                           type: type,
                           note: _noteCtrl.text.trim().isEmpty ? null : _noteCtrl.text.trim(),
+                          newSellPrice: (newSellPrice != null && newSellPrice > 0 && newSellPrice != widget.product.sellPrice)
+                              ? newSellPrice
+                              : null,
                         );
                       },
                 icon: const Icon(Icons.check_circle_outline),

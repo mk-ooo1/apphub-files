@@ -32,33 +32,54 @@ class _AuthScreenState extends State<AuthScreen> {
     final l10n = AppLocalizations.of(context)!;
     final bool isDesktopWindows = !kIsWeb && Platform.isWindows;
 
+    if (isDesktopWindows) {
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Row(
+            children: [
+              Icon(Icons.desktop_windows, color: AppColors.primary),
+              SizedBox(width: 8),
+              Text('Windows Desktop Login'),
+            ],
+          ),
+          content: const Text(
+            'Google Sign-In is supported natively on Android & iOS mobile devices.\n\nOn Windows Desktop, please use Email & Password or Guest Login below to sync your account.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Use Email'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
+              onPressed: () {
+                Navigator.pop(ctx);
+                _signInAsGuest();
+              },
+              child: const Text('Continue as Guest'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+
     setState(() => _isLoading = true);
     try {
-      final UserCredential userCredential;
-
-      if (isDesktopWindows) {
-        // Windows Desktop Direct Google OAuth
-        final googleProvider = GoogleAuthProvider();
-        googleProvider.addScope('email');
-        googleProvider.addScope('profile');
-        userCredential = await FirebaseAuth.instance.signInWithProvider(googleProvider);
-      } else {
-        // Mobile (Android / iOS) & Web: Native GoogleSignIn plugin
-        final GoogleSignInAccount? googleUser = await GoogleSignIn().signIn();
-        if (googleUser == null) {
-          setState(() => _isLoading = false);
-          return; // User cancelled
-        }
-
-        final GoogleSignInAuthentication googleAuth = await googleUser.authentication;
-        final AuthCredential credential = GoogleAuthProvider.credential(
-          accessToken: googleAuth.accessToken,
-          idToken: googleAuth.idToken,
-        );
-
-        userCredential = await FirebaseAuth.instance.signInWithCredential(credential);
+      final GoogleSignInAccount? googleUser = await GoogleSignIn().signIn();
+      if (googleUser == null) {
+        setState(() => _isLoading = false);
+        return; // User cancelled
       }
 
+      final GoogleSignInAuthentication googleAuth = await googleUser.authentication;
+      final AuthCredential credential = GoogleAuthProvider.credential(
+        accessToken: googleAuth.accessToken,
+        idToken: googleAuth.idToken,
+      );
+
+      final userCredential = await FirebaseAuth.instance.signInWithCredential(credential);
       if (userCredential.user != null) {
         await LedgerService().createUserProfile(userCredential.user!);
       }

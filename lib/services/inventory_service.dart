@@ -18,10 +18,11 @@ class InventoryService {
   // ---------- Products CRUD ----------
 
   Stream<List<ProductStock>> watchProducts() {
-    return _products
-        .orderBy('name')
-        .snapshots()
-        .map((snap) => snap.docs.map((d) => ProductStock.fromMap(d.id, d.data())).toList());
+    return _products.snapshots().map((snap) {
+      final list = snap.docs.map((d) => ProductStock.fromMap(d.id, d.data())).toList();
+      list.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      return list;
+    });
   }
 
   Future<String> addProduct(ProductStock p) async {
@@ -212,6 +213,7 @@ class InventoryService {
     required double changeQty,
     required StockLogType type,
     String? note,
+    double? newSellPrice,
   }) async {
     final double newQty;
     if (type == StockLogType.stockIn) {
@@ -224,11 +226,16 @@ class InventoryService {
 
     final batch = _db.batch();
 
-    // 1. Update product quantity
-    batch.update(_products.doc(product.id), {
+    // 1. Update product quantity & optional new selling price
+    final Map<String, dynamic> updateData = {
       'quantity': newQty,
       'updatedAt': Timestamp.fromDate(DateTime.now()),
-    });
+    };
+    if (newSellPrice != null && newSellPrice > 0) {
+      updateData['sellPrice'] = newSellPrice;
+    }
+
+    batch.update(_products.doc(product.id), updateData);
 
     // 2. Create stock log entry
     final logId = _uuid.v4();
