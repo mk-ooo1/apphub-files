@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:intl/intl.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
@@ -428,7 +429,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 }
 
-class _ContactsTab extends StatelessWidget {
+class _ContactsTab extends StatefulWidget {
   final LedgerService service;
   final ContactMode? filter;
   final String search;
@@ -444,28 +445,62 @@ class _ContactsTab extends StatelessWidget {
   });
 
   @override
+  State<_ContactsTab> createState() => _ContactsTabState();
+}
+
+class _ContactsTabState extends State<_ContactsTab> {
+  late final ScrollController _scrollCtrl;
+  bool _showSummaryCard = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollCtrl = ScrollController();
+    _scrollCtrl.addListener(_onScroll);
+  }
+
+  @override
+  void dispose() {
+    _scrollCtrl.removeListener(_onScroll);
+    _scrollCtrl.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (_scrollCtrl.offset > 40 && _scrollCtrl.position.userScrollDirection == ScrollDirection.reverse) {
+      if (_showSummaryCard) {
+        setState(() => _showSummaryCard = false);
+      }
+    } else if (_scrollCtrl.position.userScrollDirection == ScrollDirection.forward || _scrollCtrl.offset <= 10) {
+      if (!_showSummaryCard) {
+        setState(() => _showSummaryCard = true);
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
 
     return StreamBuilder<List<LedgerContact>>(
-      stream: service.watchContacts(),
+      stream: widget.service.watchContacts(),
       builder: (context, contactSnap) {
         if (!contactSnap.hasData) {
           return const Center(child: CircularProgressIndicator());
         }
         var contacts = contactSnap.data!.where((c) => c.mode != ContactMode.bank).toList();
 
-        if (filter != null) {
-          contacts = contacts.where((c) => c.mode == filter).toList();
+        if (widget.filter != null) {
+          contacts = contacts.where((c) => c.mode == widget.filter).toList();
         }
-        if (search.isNotEmpty) {
+        if (widget.search.isNotEmpty) {
           contacts = contacts
-              .where((c) => c.name.toLowerCase().contains(search.toLowerCase()))
+              .where((c) => c.name.toLowerCase().contains(widget.search.toLowerCase()))
               .toList();
         }
 
         return StreamBuilder<List<LedgerTransaction>>(
-          stream: service.watchAllTransactions(),
+          stream: widget.service.watchAllTransactions(),
           builder: (context, txnSnap) {
             final allTxns = txnSnap.data ?? [];
             final byContact = <String, List<LedgerTransaction>>{};
@@ -476,16 +511,21 @@ class _ContactsTab extends StatelessWidget {
 
             return Column(
               children: [
-                _SummaryCard(totals: totals),
+                AnimatedCrossFade(
+                  firstChild: _SummaryCard(totals: totals),
+                  secondChild: const SizedBox.shrink(),
+                  crossFadeState: _showSummaryCard ? CrossFadeState.showFirst : CrossFadeState.showSecond,
+                  duration: const Duration(milliseconds: 250),
+                ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
                   child: PressScale(
                     onTap: () => launchUrl(
                       Uri.parse('https://omg10.com/4/11783062'),
                       mode: LaunchMode.externalApplication,
                     ),
                     child: Container(
-                      padding: const EdgeInsets.all(12),
+                      padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
                         color: Colors.amber.shade50,
                         borderRadius: BorderRadius.circular(14),
@@ -494,7 +534,7 @@ class _ContactsTab extends StatelessWidget {
                       child: Row(
                         children: [
                           Icon(Icons.stars, color: Colors.amber.shade800),
-                          const SizedBox(width: 12),
+                          const SizedBox(width: 10),
                           const Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -503,12 +543,12 @@ class _ContactsTab extends StatelessWidget {
                                   'Support Project Development',
                                   style: TextStyle(
                                     fontWeight: FontWeight.bold,
-                                    fontSize: 13,
+                                    fontSize: 12,
                                   ),
                                 ),
                                 Text(
                                   'Tap here to check out special offers & support us!',
-                                  style: TextStyle(fontSize: 11, color: Colors.black54),
+                                  style: TextStyle(fontSize: 10, color: Colors.black54),
                                 ),
                               ],
                             ),
@@ -520,7 +560,7 @@ class _ContactsTab extends StatelessWidget {
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                   child: Row(
                     children: [
                       Expanded(
@@ -537,13 +577,13 @@ class _ContactsTab extends StatelessWidget {
                               borderSide: BorderSide.none,
                             ),
                           ),
-                          onChanged: onSearchChanged,
+                          onChanged: widget.onSearchChanged,
                         ),
                       ),
                       const SizedBox(width: 8),
                       PopupMenuButton<ContactMode?>(
                         icon: const Icon(Icons.filter_list, color: AppColors.primary),
-                        onSelected: onFilterChanged,
+                        onSelected: widget.onFilterChanged,
                         itemBuilder: (_) => [
                           PopupMenuItem(value: null, child: Text(l10n.allContacts)),
                           PopupMenuItem(value: ContactMode.personal, child: Text(l10n.personal)),
@@ -557,6 +597,7 @@ class _ContactsTab extends StatelessWidget {
                   child: contacts.isEmpty
                       ? Center(child: Text(l10n.noContacts))
                       : ListView.builder(
+                          controller: _scrollCtrl,
                           padding: const EdgeInsets.only(top: 4, bottom: 100),
                           itemCount: contacts.length,
                           itemBuilder: (context, i) {
@@ -931,8 +972,8 @@ class _SummaryCard extends StatelessWidget {
     final isNetProfit = totals.net >= 0;
 
     return Container(
-      margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-      padding: const EdgeInsets.all(18),
+      margin: const EdgeInsets.fromLTRB(14, 12, 14, 0),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
           colors: [
@@ -943,52 +984,57 @@ class _SummaryCard extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(18),
         boxShadow: [
           BoxShadow(
-            color: AppColors.primary.withValues(alpha: 0.35),
-            blurRadius: 12,
-            offset: const Offset(0, 6),
+            color: AppColors.primary.withValues(alpha: 0.3),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
+          // Net Position Top Row
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.18),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(
-                          isNetProfit ? l10n.netProfit : l10n.netLoss,
-                          style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.18),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        isNetProfit ? l10n.netProfit : l10n.netLoss,
+                        style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        _currency.format(totals.net.abs()),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 24,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 0.5,
                         ),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    _currency.format(totals.net.abs()),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 26,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 0.5,
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
+              const SizedBox(width: 8),
               Container(
-                padding: const EdgeInsets.all(10),
+                padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.15),
                   shape: BoxShape.circle,
@@ -996,39 +1042,80 @@ class _SummaryCard extends StatelessWidget {
                 child: Icon(
                   isNetProfit ? Icons.trending_up : Icons.trending_down,
                   color: isNetProfit ? Colors.greenAccent.shade200 : Colors.redAccent.shade100,
-                  size: 26,
+                  size: 22,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
+
+          // Receivable & Payable Bottom Glass Box (Responsive & Multi-column Fit)
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             decoration: BoxDecoration(
               color: Colors.black.withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  children: [
-                    const Icon(Icons.arrow_downward, color: Colors.greenAccent, size: 14),
-                    const SizedBox(width: 4),
-                    Text(l10n.youWillGet, style: const TextStyle(color: Colors.white70, fontSize: 11)),
-                    const SizedBox(width: 6),
-                    Text(_currency.format(totals.toReceive), style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold)),
-                  ],
+                Expanded(
+                  child: Row(
+                    children: [
+                      const Icon(Icons.arrow_downward, color: Colors.greenAccent, size: 14),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              l10n.youWillGet,
+                              style: const TextStyle(color: Colors.white70, fontSize: 10),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                _currency.format(totals.toReceive),
+                                style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                Container(width: 1, height: 16, color: Colors.white24),
-                Row(
-                  children: [
-                    const Icon(Icons.arrow_upward, color: Colors.redAccent, size: 14),
-                    const SizedBox(width: 4),
-                    Text(l10n.youWillGive, style: const TextStyle(color: Colors.white70, fontSize: 11)),
-                    const SizedBox(width: 6),
-                    Text(_currency.format(totals.toPay), style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold)),
-                  ],
+                Container(width: 1, height: 24, color: Colors.white24, margin: const EdgeInsets.symmetric(horizontal: 8)),
+                Expanded(
+                  child: Row(
+                    children: [
+                      const Icon(Icons.arrow_upward, color: Colors.redAccent, size: 14),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              l10n.youWillGive,
+                              style: const TextStyle(color: Colors.white70, fontSize: 10),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                _currency.format(totals.toPay),
+                                style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
