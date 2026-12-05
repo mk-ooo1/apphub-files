@@ -5,7 +5,8 @@ class PurchaseListItem {
   final String name;
   final double amount; // Estimated / Initial Price
   final double? actualAmount; // Purchase Time / Paid Price
-  final double quantity;
+  final double quantity; // Estimated / Initial Quantity
+  final double? actualQuantity; // Purchase Time / Actual Quantity
   final String unit;
   final bool isDone;
   final String? category;
@@ -16,13 +17,15 @@ class PurchaseListItem {
     this.amount = 0.0,
     this.actualAmount,
     this.quantity = 1.0,
+    this.actualQuantity,
     this.unit = 'Pcs',
     this.isDone = false,
     this.category,
   });
 
   double get effectivePrice => (isDone && actualAmount != null && actualAmount! > 0) ? actualAmount! : amount;
-  double get totalPrice => effectivePrice * quantity;
+  double get effectiveQuantity => (isDone && actualQuantity != null && actualQuantity! > 0) ? actualQuantity! : quantity;
+  double get totalPrice => effectivePrice * effectiveQuantity;
   double get estimatedTotalPrice => amount * quantity;
 
   PurchaseListItem copyWith({
@@ -31,6 +34,7 @@ class PurchaseListItem {
     double? amount,
     double? actualAmount,
     double? quantity,
+    double? actualQuantity,
     String? unit,
     bool? isDone,
     String? category,
@@ -41,6 +45,7 @@ class PurchaseListItem {
       amount: amount ?? this.amount,
       actualAmount: actualAmount ?? this.actualAmount,
       quantity: quantity ?? this.quantity,
+      actualQuantity: actualQuantity ?? this.actualQuantity,
       unit: unit ?? this.unit,
       isDone: isDone ?? this.isDone,
       category: category ?? this.category,
@@ -54,6 +59,7 @@ class PurchaseListItem {
       'amount': amount,
       'actualAmount': actualAmount,
       'quantity': quantity,
+      'actualQuantity': actualQuantity,
       'unit': unit,
       'isDone': isDone,
       'category': category,
@@ -67,6 +73,7 @@ class PurchaseListItem {
       amount: (map['amount'] ?? 0.0).toDouble(),
       actualAmount: map['actualAmount'] != null ? (map['actualAmount'] as num).toDouble() : null,
       quantity: (map['quantity'] ?? 1.0).toDouble(),
+      actualQuantity: map['actualQuantity'] != null ? (map['actualQuantity'] as num).toDouble() : null,
       unit: map['unit'] ?? 'Pcs',
       isDone: map['isDone'] == true,
       category: map['category'],

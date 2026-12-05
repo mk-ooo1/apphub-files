@@ -2,24 +2,26 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
-import 'package:package_info_plus/package_info_plus.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:money_manage_app/l10n/app_localizations.dart';
 import '../models/contact.dart';
 import '../models/ledger_transaction.dart';
+import '../services/admin_service.dart';
 import '../services/ledger_service.dart';
 import '../utils/theme.dart';
+import '../utils/page_transitions.dart';
+import '../widgets/interactive_card.dart';
 import 'contact_detail_screen.dart';
 import 'add_contact_screen.dart';
 import 'help_screen.dart';
-import 'reports_screen.dart';
 import 'pin_lock_screen.dart';
 import 'split_bill_screen.dart';
 import 'reminders_screen.dart';
 import 'settings_screen.dart';
 import 'inventory_screen.dart';
 import 'purchase_lists_screen.dart';
+import 'fixed_deposit_screen.dart';
+import 'subscription_screen.dart';
 import '../services/security_service.dart';
 import '../models/user_profile.dart';
 import '../widgets/calculator_sheet.dart';
@@ -37,148 +39,302 @@ class _DashboardScreenState extends State<DashboardScreen> {
   final _service = LedgerService();
   ContactMode? _filter; // null = show all (both)
   String _search = '';
+  bool _hasCheckedBroadcast = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkAdminBroadcast();
+    });
+  }
+
+  void _checkAdminBroadcast() async {
+    if (_hasCheckedBroadcast) return;
+    _hasCheckedBroadcast = true;
+
+    final config = await AdminService().getConfig();
+    if (!mounted) return;
+
+    if (!config.isBroadcastActive) return;
+
+    final broadcastMsg = config.broadcastMessage.trim();
+    if (broadcastMsg.isEmpty) return;
+
+    Color headerBg = Colors.blue.shade700;
+    IconData headerIcon = Icons.campaign;
+    String headerTitle = '📢 Admin Announcement';
+
+    if (config.broadcastSeverity == 'warning') {
+      headerBg = Colors.amber.shade900;
+      headerIcon = Icons.warning_amber_rounded;
+      headerTitle = '⚠️ Important Announcement';
+    } else if (config.broadcastSeverity == 'critical') {
+      headerBg = Colors.red.shade900;
+      headerIcon = Icons.error_outline;
+      headerTitle = '🚨 Critical Announcement';
+    }
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        titlePadding: EdgeInsets.zero,
+        title: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+          decoration: BoxDecoration(
+            color: headerBg,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+          ),
+          child: Row(
+            children: [
+              Icon(headerIcon, color: Colors.white, size: 28),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  headerTitle,
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 17),
+                ),
+              ),
+            ],
+          ),
+        ),
+        content: Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                broadcastMsg,
+                style: const TextStyle(fontSize: 15, height: 1.4, fontWeight: FontWeight.w500),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: headerBg,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            icon: const Icon(Icons.check_circle_outline),
+            label: const Text('Got It / Close', style: TextStyle(fontWeight: FontWeight.bold)),
+            onPressed: () {
+              Navigator.pop(ctx);
+            },
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
 
-    return DefaultTabController(
-      length: 2,
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(l10n.moneyManage),
-          actions: [
-            IconButton(
-              icon: const Icon(Icons.checklist_outlined),
-              tooltip: 'Bills & Purchase Lists',
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const PurchaseListsScreen()),
-              ),
-            ),
-            IconButton(
-              icon: const Icon(Icons.inventory_2_outlined),
-              tooltip: 'Inventory & Stock',
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const InventoryScreen()),
-              ),
-            ),
-            IconButton(
-              icon: const Icon(Icons.calculate_outlined),
-              tooltip: 'Calculator',
-              onPressed: () => CalculatorSheet.show(context),
-            ),
-            IconButton(
-              icon: const Icon(Icons.notifications_active_outlined),
-              tooltip: l10n.reminders,
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const RemindersScreen()),
-              ),
-            ),
-            IconButton(
-              icon: const Icon(Icons.bar_chart),
-              tooltip: l10n.reports,
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const ReportsScreen()),
-              ),
-            ),
-            IconButton(
-              icon: const Icon(Icons.help_outline),
-              tooltip: 'How to use',
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const HelpScreen()),
-              ),
-            ),
-            IconButton(
-              icon: const Icon(Icons.settings_outlined),
-              tooltip: l10n.settings,
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const SettingsScreen()),
-              ),
-            ),
-            PopupMenuButton<String>(
-              icon: const Icon(Icons.more_vert),
-              onSelected: (v) async {
-                if (v == 'security') {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => PinLockScreen(
-                        setupMode: true,
-                        onUnlocked: () => Navigator.pop(context),
-                      ),
-                    ),
-                  );
-                } else if (v == 'clear_pin') {
-                  final confirmed = await showDialog<bool>(
-                    context: context,
-                    builder: (ctx) => AlertDialog(
-                      title: Text(l10n.clearPin),
-                      content: Text(l10n.clearPinWarning),
-                      actions: [
-                        TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.cancel)),
-                        TextButton(
-                          onPressed: () => Navigator.pop(ctx, true),
-                          child: Text(l10n.delete, style: const TextStyle(color: Colors.red)),
-                        ),
-                      ],
-                    ),
-                  );
+    return StreamBuilder<UserProfile?>(
+      stream: _service.watchCurrentUserProfile(),
+      builder: (context, profileSnap) {
+        final profile = profileSnap.data;
 
-                  if (confirmed == true) {
-                    await SecurityService().clearPin();
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text(l10n.settled)),
-                      );
+        return DefaultTabController(
+          length: 2,
+          child: Scaffold(
+            appBar: AppBar(
+              title: Text(l10n.moneyManage),
+              backgroundColor: AppColors.primary,
+              actions: [
+                IconButton(
+                  icon: const Icon(Icons.checklist_outlined),
+                  tooltip: l10n.billsAndPurchaseLists,
+                  onPressed: () {
+                    if (SubscriptionGate.check(context, profile)) {
+                      Navigator.push(context, SlideFadeRoute(page: const PurchaseListsScreen()));
                     }
-                  }
-                } else if (v == 'logout') {
-                  await GoogleSignIn().signOut();
-                  await FirebaseAuth.instance.signOut();
-                }
-              },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'security', child: Text('Set App PIN')),
-                PopupMenuItem(value: 'clear_pin', child: Text('Clear App PIN')),
-                PopupMenuItem(value: 'logout', child: Text('Logout')),
+                  },
+                ),
+                IconButton(
+                  icon: const Icon(Icons.inventory_2_outlined),
+                  tooltip: l10n.inventoryAndStock,
+                  onPressed: () {
+                    if (SubscriptionGate.check(context, profile)) {
+                      Navigator.push(context, SlideFadeRoute(page: const InventoryScreen()));
+                    }
+                  },
+                ),
+                IconButton(
+                  icon: const Icon(Icons.calculate_outlined),
+                  tooltip: l10n.smartCalculator,
+                  onPressed: () {
+                    if (SubscriptionGate.check(context, profile)) {
+                      CalculatorSheet.show(context);
+                    }
+                  },
+                ),
+                IconButton(
+                  icon: const Icon(Icons.notifications_active_outlined),
+                  tooltip: l10n.reminders,
+                  onPressed: () => Navigator.push(
+                    context,
+                    SlideFadeRoute(page: const RemindersScreen()),
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.account_balance_outlined),
+                  tooltip: l10n.bankFdsAndInterest,
+                  onPressed: () {
+                    if (SubscriptionGate.check(context, profile)) {
+                      Navigator.push(context, SlideFadeRoute(page: const FixedDepositScreen()));
+                    }
+                  },
+                ),
+                IconButton(
+                  icon: const Icon(Icons.help_outline),
+                  tooltip: l10n.howToUse,
+                  onPressed: () => Navigator.push(
+                    context,
+                    SlideFadeRoute(page: const HelpScreen()),
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.settings_outlined),
+                  tooltip: l10n.settings,
+                  onPressed: () => Navigator.push(
+                    context,
+                    SlideFadeRoute(page: const SettingsScreen()),
+                  ),
+                ),
+                PopupMenuButton<String>(
+                  icon: const Icon(Icons.more_vert),
+                  onSelected: (v) async {
+                    if (v == 'security') {
+                      Navigator.push(
+                        context,
+                        SlideFadeRoute(
+                          page: PinLockScreen(
+                            setupMode: true,
+                            onUnlocked: () => Navigator.pop(context),
+                          ),
+                        ),
+                      );
+                    } else if (v == 'clear_pin') {
+                      final confirmed = await showDialog<bool>(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          title: Text(l10n.clearPin),
+                          content: Text(l10n.clearPinWarning),
+                          actions: [
+                            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.cancel)),
+                            TextButton(
+                              onPressed: () => Navigator.pop(ctx, true),
+                              child: Text(l10n.delete, style: const TextStyle(color: Colors.red)),
+                            ),
+                          ],
+                        ),
+                      );
+
+                      if (confirmed == true) {
+                        await SecurityService().clearPin();
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(l10n.settled)),
+                          );
+                        }
+                      }
+                    } else if (v == 'logout') {
+                      await GoogleSignIn().signOut();
+                      await FirebaseAuth.instance.signOut();
+                    }
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'security', child: Text('Set App PIN')),
+                    PopupMenuItem(value: 'clear_pin', child: Text('Clear App PIN')),
+                    PopupMenuItem(value: 'logout', child: Text('Logout')),
+                  ],
+                ),
+              ],
+              bottom: TabBar(
+                tabs: [
+                  Tab(text: l10n.contacts),
+                  Tab(text: l10n.account),
+                ],
+                indicatorColor: Colors.white,
+                labelColor: Colors.white,
+                unselectedLabelColor: Colors.white70,
+              ),
+            ),
+            body: Column(
+              children: [
+                // Live Streamed Active Global Broadcast Banner
+                StreamBuilder<AdminConfig>(
+                  stream: AdminService().watchConfig(),
+                  builder: (context, snapshot) {
+                    final config = snapshot.data;
+                    if (config == null || !config.isBroadcastActive) {
+                      return const SizedBox.shrink();
+                    }
+
+                    final msg = config.broadcastMessage.trim();
+
+                    Color bannerBg = Colors.blue.shade50;
+                    Color borderColor = Colors.blue.shade300;
+                    Color iconColor = Colors.blue.shade800;
+
+                    if (config.broadcastSeverity == 'warning') {
+                      bannerBg = Colors.amber.shade50;
+                      borderColor = Colors.amber.shade300;
+                      iconColor = Colors.amber.shade900;
+                    } else if (config.broadcastSeverity == 'critical') {
+                      bannerBg = Colors.red.shade50;
+                      borderColor = Colors.red.shade300;
+                      iconColor = Colors.red.shade900;
+                    }
+
+                    return Container(
+                      margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: bannerBg,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: borderColor, width: 1.5),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.campaign, color: iconColor, size: 22),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              msg,
+                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: iconColor),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+
+                Expanded(
+                  child: TabBarView(
+                    children: [
+                      _ContactsTab(
+                        service: _service,
+                        filter: _filter,
+                        search: _search,
+                        onFilterChanged: (v) => setState(() => _filter = v),
+                        onSearchChanged: (v) => setState(() => _search = v),
+                      ),
+                      _AccountTab(service: _service),
+                    ],
+                  ),
+                ),
               ],
             ),
-          ],
-          bottom: TabBar(
-            tabs: [
-              Tab(text: l10n.contacts),
-              Tab(text: l10n.account),
-            ],
-            indicatorColor: Colors.white,
-            labelColor: Colors.white,
-            unselectedLabelColor: Colors.white70,
-          ),
-        ),
-        body: TabBarView(
-          children: [
-            _ContactsTab(
-              service: _service,
-              filter: _filter,
-              search: _search,
-              onFilterChanged: (v) => setState(() => _filter = v),
-              onSearchChanged: (v) => setState(() => _search = v),
-            ),
-            _AccountTab(service: _service),
-          ],
-        ),
-        floatingActionButton: Builder(builder: (context) {
-          final tabController = DefaultTabController.of(context);
-          
-          return StreamBuilder<UserProfile?>(
-            stream: _service.watchCurrentUserProfile(),
-            builder: (context, snapshot) {
-              final isPremium = snapshot.data?.isPremiumActive == true;
+            floatingActionButton: Builder(builder: (context) {
+              final tabController = DefaultTabController.of(context);
+              final isPremium = profile?.isPremiumActive == true;
 
               return ListenableBuilder(
                 listenable: tabController,
@@ -187,14 +343,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
                   if (!isPremium) {
                     return FloatingActionButton.extended(
-                      onPressed: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Upgrade to Premium in Settings to add data.')),
-                        );
-                      },
-                      icon: const Icon(Icons.lock),
-                      label: const Text('Locked'),
-                      backgroundColor: Colors.grey,
+                      onPressed: () => SubscriptionScreen.show(context),
+                      icon: const Icon(Icons.star, color: Colors.amber),
+                      label: const Text('Upgrade to Premium'),
+                      backgroundColor: AppColors.primary,
                     );
                   }
 
@@ -203,7 +355,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       heroTag: 'add_bank',
                       onPressed: () => Navigator.push(
                         context,
-                        MaterialPageRoute(builder: (_) => const AddContactScreen(forcedMode: ContactMode.bank)),
+                        SlideFadeRoute(page: const AddContactScreen(forcedMode: ContactMode.bank)),
                       ),
                       icon: const Icon(Icons.account_balance),
                       label: Text(l10n.addBank),
@@ -245,7 +397,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                 title: Text(l10n.addContact, style: const TextStyle(fontWeight: FontWeight.bold)),
                                 onTap: () {
                                   Navigator.pop(ctx);
-                                  Navigator.push(context, MaterialPageRoute(builder: (_) => const AddContactScreen()));
+                                  Navigator.push(context, SlideFadeRoute(page: const AddContactScreen()));
                                 },
                               ),
                               ListTile(
@@ -256,7 +408,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                 title: Text(l10n.splitBill, style: const TextStyle(fontWeight: FontWeight.bold)),
                                 onTap: () {
                                   Navigator.pop(ctx);
-                                  Navigator.push(context, MaterialPageRoute(builder: (_) => const SplitBillScreen()));
+                                  Navigator.push(context, SlideFadeRoute(page: const SplitBillScreen()));
                                 },
                               ),
                               const SizedBox(height: 16),
@@ -268,10 +420,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   );
                 },
               );
-            }
-          );
-        }),
-      ),
+            }),
+          ),
+        );
+      },
     );
   }
 }
@@ -301,7 +453,6 @@ class _ContactsTab extends StatelessWidget {
         if (!contactSnap.hasData) {
           return const Center(child: CircularProgressIndicator());
         }
-        // FILTER: Hide Banks from the Contacts list
         var contacts = contactSnap.data!.where((c) => c.mode != ContactMode.bank).toList();
 
         if (filter != null) {
@@ -328,22 +479,21 @@ class _ContactsTab extends StatelessWidget {
                 _SummaryCard(totals: totals),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                  child: InkWell(
+                  child: PressScale(
                     onTap: () => launchUrl(
                       Uri.parse('https://omg10.com/4/11783062'),
                       mode: LaunchMode.externalApplication,
                     ),
-                    borderRadius: BorderRadius.circular(12),
                     child: Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
                         color: Colors.amber.shade50,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: Colors.amber.shade200),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: Colors.amber.shade300),
                       ),
                       child: Row(
                         children: [
-                          Icon(Icons.stars, color: Colors.amber.shade700),
+                          Icon(Icons.stars, color: Colors.amber.shade800),
                           const SizedBox(width: 12),
                           const Expanded(
                             child: Column(
@@ -363,7 +513,7 @@ class _ContactsTab extends StatelessWidget {
                               ],
                             ),
                           ),
-                          Icon(Icons.arrow_forward_ios, size: 14, color: Colors.amber.shade700),
+                          Icon(Icons.arrow_forward_ios, size: 14, color: Colors.amber.shade800),
                         ],
                       ),
                     ),
@@ -383,7 +533,7 @@ class _ContactsTab extends StatelessWidget {
                             filled: true,
                             fillColor: Colors.grey.shade100,
                             border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(8),
+                              borderRadius: BorderRadius.circular(10),
                               borderSide: BorderSide.none,
                             ),
                           ),
@@ -453,7 +603,6 @@ class _AccountTabState extends State<_AccountTab> {
           builder: (context, txnSnap) {
             var allTxns = txnSnap.data ?? [];
 
-            // Organize transactions by contact for balance math
             final byContact = <String, List<LedgerTransaction>>{};
             for (final t in allTxns) {
               byContact.putIfAbsent(t.contactId, () => []).add(t);
@@ -501,41 +650,24 @@ class _AccountTabState extends State<_AccountTab> {
                     ],
                   ),
                 ),
+                const SizedBox(height: 8),
                 SizedBox(
-                  height: 100,
+                  height: 90,
                   child: banks.isEmpty
-                      ? const Center(
-                          child: Text('No banks',
-                              style: TextStyle(fontSize: 12, color: Colors.grey)))
+                      ? Center(child: Text(l10n.noContacts, style: const TextStyle(fontSize: 12, color: Colors.grey)))
                       : ListView.builder(
                           scrollDirection: Axis.horizontal,
                           padding: const EdgeInsets.symmetric(horizontal: 12),
                           itemCount: banks.length,
-                          itemBuilder: (context, i) {
-                            final b = banks[i];
-                            final bal = LedgerService.contactBalance(
-                                b, byContact[b.id] ?? []);
-                            return _BankMiniTile(contact: b, balance: bal);
+                          itemBuilder: (context, idx) {
+                            final b = banks[idx];
+                            final bal = LedgerService.contactBalance(b, byContact[b.id] ?? []);
+                            return _BankCard(bank: b, balance: bal);
                           },
                         ),
                 ),
-                const Divider(height: 1),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                  child: Row(
-                    children: [
-                      Text(l10n.allTransactions,
-                          style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.grey.shade700)),
-                      const Spacer(),
-                      const Icon(Icons.history, size: 16, color: Colors.grey),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                   child: Row(
                     children: [
                       Expanded(
@@ -548,21 +680,21 @@ class _AccountTabState extends State<_AccountTab> {
                             filled: true,
                             fillColor: Colors.grey.shade100,
                             border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(8),
+                              borderRadius: BorderRadius.circular(10),
                               borderSide: BorderSide.none,
                             ),
                           ),
-                          onChanged: (v) => setState(() => _search = v),
+                          onChanged: (val) => setState(() => _search = val),
                         ),
                       ),
+                      const SizedBox(width: 8),
                       PopupMenuButton<TxnDirection?>(
-                        icon: Icon(Icons.filter_list, 
-                          color: _directionFilter == null ? Colors.grey : AppColors.primary),
-                        onSelected: (v) => setState(() => _directionFilter = v),
-                        itemBuilder: (context) => [
+                        icon: const Icon(Icons.filter_list, color: AppColors.primary),
+                        onSelected: (val) => setState(() => _directionFilter = val),
+                        itemBuilder: (_) => [
                           PopupMenuItem(value: null, child: Text(l10n.all)),
-                          PopupMenuItem(value: TxnDirection.gave, child: Text(l10n.gave)),
-                          PopupMenuItem(value: TxnDirection.got, child: Text(l10n.got)),
+                          PopupMenuItem(value: TxnDirection.got, child: Text(l10n.deposit)),
+                          PopupMenuItem(value: TxnDirection.gave, child: Text(l10n.withdraw)),
                         ],
                       ),
                     ],
@@ -570,25 +702,22 @@ class _AccountTabState extends State<_AccountTab> {
                 ),
                 Expanded(
                   child: allTxns.isEmpty
-                      ? const Center(child: Text('No transactions yet'))
+                      ? const Center(child: Text('No transactions yet.', style: TextStyle(color: Colors.grey)))
                       : ListView.builder(
                           padding: const EdgeInsets.only(bottom: 100),
                           itemCount: allTxns.length,
-                          itemBuilder: (context, i) {
-                            final t = allTxns[i];
-                            final contact = allContacts.firstWhere(
-                                (c) => c.id == t.contactId,
-                                orElse: () => LedgerContact(
-                                    id: '',
-                                    name: 'Unknown',
-                                    phone: '',
-                                    mode: ContactMode.personal,
-                                    createdAt: DateTime.now()));
-                            return _GlobalTransactionTile(
-                              txn: t,
-                              contactName: contact.name,
-                              isBankTxn: contact.mode == ContactMode.bank,
-                            );
+                          itemBuilder: (context, idx) {
+                            final txn = allTxns[idx];
+                            final contactName = allContacts
+                                .firstWhere((c) => c.id == txn.contactId,
+                                    orElse: () => LedgerContact(
+                                        id: '',
+                                        name: 'Unknown',
+                                        phone: '',
+                                        mode: ContactMode.personal,
+                                        createdAt: DateTime.now()))
+                                .name;
+                            return _TxnTile(txn: txn, contactName: contactName, allContacts: allContacts);
                           },
                         ),
                 ),
@@ -601,51 +730,53 @@ class _AccountTabState extends State<_AccountTab> {
   }
 }
 
-class _BankMiniTile extends StatelessWidget {
-  final LedgerContact contact;
+class _BankCard extends StatelessWidget {
+  final LedgerContact bank;
   final double balance;
-  const _BankMiniTile({required this.contact, required this.balance});
+
+  const _BankCard({required this.bank, required this.balance});
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final isReceivable = balance >= 0;
-
-    return GestureDetector(
+    return PressScale(
       onTap: () => Navigator.push(
         context,
-        MaterialPageRoute(builder: (_) => ContactDetailScreen(contact: contact)),
+        SlideFadeRoute(page: ContactDetailScreen(contact: bank)),
       ),
       child: Container(
         width: 140,
-        margin: const EdgeInsets.all(8),
+        margin: const EdgeInsets.symmetric(horizontal: 4),
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.grey.shade200),
-          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.02), blurRadius: 4)],
+          color: Colors.blue.shade50,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: Colors.blue.shade200),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Text(contact.name, 
-                maxLines: 1, 
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-            const SizedBox(height: 4),
-            Text(
-              _currency.format(balance.abs()),
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                color: balance == 0 ? Colors.grey : (isReceivable ? AppColors.got : AppColors.gave),
-              ),
+            Row(
+              children: [
+                const Icon(Icons.account_balance, size: 16, color: Colors.blue),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    bank.name,
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
             ),
+            const SizedBox(height: 6),
             Text(
-              balance == 0 ? l10n.settled : (isReceivable ? l10n.currentBalance : l10n.lossBalance),
-              style: const TextStyle(fontSize: 9, color: Colors.grey),
+              _currency.format(balance),
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 14,
+                color: balance >= 0 ? Colors.blue.shade900 : Colors.red,
+              ),
             ),
           ],
         ),
@@ -654,75 +785,92 @@ class _BankMiniTile extends StatelessWidget {
   }
 }
 
-class _GlobalTransactionTile extends StatelessWidget {
+class _TxnTile extends StatelessWidget {
   final LedgerTransaction txn;
   final String contactName;
-  final bool isBankTxn;
-  const _GlobalTransactionTile({required this.txn, required this.contactName, required this.isBankTxn});
+  final List<LedgerContact> allContacts;
+
+  const _TxnTile({
+    required this.txn,
+    required this.contactName,
+    required this.allContacts,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final dateFmt = DateFormat('dd MMM, h:mm a');
     final isGot = txn.direction == TxnDirection.got;
-    final dateFmt = DateFormat('d MMM, h:mm a');
-
-    return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      elevation: 0,
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: Colors.grey.shade100),
+    final contact = allContacts.firstWhere(
+      (c) => c.id == txn.contactId,
+      orElse: () => LedgerContact(
+        id: '',
+        name: contactName,
+        phone: '',
+        mode: ContactMode.personal,
+        createdAt: DateTime.now(),
       ),
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
-        leading: CircleAvatar(
-          radius: 18,
-          backgroundColor: (isGot ? AppColors.got : AppColors.gave).withValues(alpha: 0.1),
-          child: Icon(
-            isGot ? Icons.arrow_downward : Icons.arrow_upward,
-            color: isGot ? AppColors.got : AppColors.gave,
-            size: 16,
-          ),
-        ),
-        title: Row(
-          children: [
-            Expanded(child: Text(contactName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14))),
-            Text(
-              '${isGot ? "+" : "-"} ${_currency.format(txn.amount)}',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 14,
-                color: isGot ? AppColors.got : AppColors.gave,
-              ),
+    );
+
+    final isBankTxn = contact.mode == ContactMode.bank;
+
+    return PressScale(
+      onTap: () {
+        Navigator.push(
+          context,
+          SlideFadeRoute(page: ContactDetailScreen(contact: contact)),
+        );
+      },
+      child: Card(
+        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        child: ListTile(
+          leading: CircleAvatar(
+            backgroundColor: isGot ? AppColors.got.withValues(alpha: 0.15) : AppColors.gave.withValues(alpha: 0.15),
+            child: Icon(
+              isGot ? Icons.arrow_downward : Icons.arrow_upward,
+              color: isGot ? AppColors.got : AppColors.gave,
+              size: 16,
             ),
-          ],
-        ),
-        subtitle: Row(
-          children: [
-            Text(dateFmt.format(txn.date), style: const TextStyle(fontSize: 10, color: Colors.grey)),
-            if (isBankTxn) ...[
-              const SizedBox(width: 6),
-              const Icon(Icons.account_balance, size: 10, color: Colors.blue),
-            ],
-            if (txn.type == TransactionType.interest) ...[
-              const SizedBox(width: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                decoration: BoxDecoration(color: Colors.blue.shade50, borderRadius: BorderRadius.circular(4)),
-                child: const Text('INT', style: TextStyle(fontSize: 8, color: Colors.blue, fontWeight: FontWeight.bold)),
-              ),
-            ],
-            const Spacer(),
-            if (txn.note != null)
-              Expanded(
-                child: Text(
-                  txn.note!,
-                  textAlign: TextAlign.right,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 10, fontStyle: FontStyle.italic),
+          ),
+          title: Row(
+            children: [
+              Expanded(child: Text(contactName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14))),
+              Text(
+                '${isGot ? "+" : "-"} ${_currency.format(txn.amount)}',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                  color: isGot ? AppColors.got : AppColors.gave,
                 ),
               ),
-          ],
+            ],
+          ),
+          subtitle: Row(
+            children: [
+              Text(dateFmt.format(txn.date), style: const TextStyle(fontSize: 10, color: Colors.grey)),
+              if (isBankTxn) ...[
+                const SizedBox(width: 6),
+                const Icon(Icons.account_balance, size: 10, color: Colors.blue),
+              ],
+              if (txn.type == TransactionType.interest) ...[
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                  decoration: BoxDecoration(color: Colors.blue.shade50, borderRadius: BorderRadius.circular(4)),
+                  child: const Text('INT', style: TextStyle(fontSize: 8, color: Colors.blue, fontWeight: FontWeight.bold)),
+                ),
+              ],
+              const Spacer(),
+              if (txn.note != null)
+                Expanded(
+                  child: Text(
+                    txn.note!,
+                    textAlign: TextAlign.right,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 10, fontStyle: FontStyle.italic),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -742,7 +890,7 @@ class _BankBalanceCard extends StatelessWidget {
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [Colors.blue.shade800, Colors.blue.shade600],
+          colors: [Colors.blue.shade900, Colors.blue.shade600],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
@@ -780,56 +928,110 @@ class _SummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final isNetProfit = totals.net >= 0;
+
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: AppColors.primary,
-        borderRadius: BorderRadius.circular(16),
+        gradient: const LinearGradient(
+          colors: [
+            Color(0xFF0F5257),
+            AppColors.primary,
+            Color(0xFF0B3C40),
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(20),
         boxShadow: [
-          BoxShadow(color: AppColors.primary.withValues(alpha: 0.3), blurRadius: 8, offset: const Offset(0, 4))
+          BoxShadow(
+            color: AppColors.primary.withValues(alpha: 0.35),
+            blurRadius: 12,
+            offset: const Offset(0, 6),
+          ),
         ],
       ),
-      child: Row(
+      child: Column(
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  totals.net >= 0 ? l10n.netProfit : l10n.netLoss,
-                  style: const TextStyle(color: Colors.white70, fontSize: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.18),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          isNetProfit ? l10n.netProfit : l10n.netLoss,
+                          style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    _currency.format(totals.net.abs()),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 26,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                ],
+              ),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.15),
+                  shape: BoxShape.circle,
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  _currency.format(totals.net.abs()),
-                  style: const TextStyle(
-                      color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold),
+                child: Icon(
+                  isNetProfit ? Icons.trending_up : Icons.trending_down,
+                  color: isNetProfit ? Colors.greenAccent.shade200 : Colors.redAccent.shade100,
+                  size: 26,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.arrow_downward, color: Colors.greenAccent, size: 14),
+                    const SizedBox(width: 4),
+                    Text(l10n.youWillGet, style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                    const SizedBox(width: 6),
+                    Text(_currency.format(totals.toReceive), style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold)),
+                  ],
+                ),
+                Container(width: 1, height: 16, color: Colors.white24),
+                Row(
+                  children: [
+                    const Icon(Icons.arrow_upward, color: Colors.redAccent, size: 14),
+                    const SizedBox(width: 4),
+                    Text(l10n.youWillGive, style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                    const SizedBox(width: 6),
+                    Text(_currency.format(totals.toPay), style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold)),
+                  ],
                 ),
               ],
             ),
-          ),
-          Container(width: 1, height: 40, color: Colors.white24, margin: const EdgeInsets.symmetric(horizontal: 16)),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Row(
-                children: [
-                  Text(l10n.youWillGet, style: const TextStyle(color: Colors.white70, fontSize: 11)),
-                  const SizedBox(width: 8),
-                  Text(_currency.format(totals.toReceive), style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold)),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Text(l10n.youWillGive, style: const TextStyle(color: Colors.white70, fontSize: 11)),
-                  const SizedBox(width: 8),
-                  Text(_currency.format(totals.toPay), style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold)),
-                ],
-              ),
-            ],
           ),
         ],
       ),
@@ -848,42 +1050,46 @@ class _ContactTile extends StatelessWidget {
     final isReceivable = balance >= 0;
     final isBank = contact.mode == ContactMode.bank;
 
-    return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      child: ListTile(
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => ContactDetailScreen(contact: contact)),
-        ),
-        leading: CircleAvatar(
-          backgroundColor: AppColors.primary.withValues(alpha: 0.15),
-          child: Text(contact.name.isNotEmpty ? contact.name[0].toUpperCase() : '?',
-              style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold)),
-        ),
-        title: Text(contact.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-        subtitle: Text(
-          isBank ? l10n.bank : (contact.mode == ContactMode.business ? (contact.category ?? l10n.business) : l10n.personal)
-        ),
-        trailing: Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(
-              _currency.format(balance.abs()),
-              style: TextStyle(
-                color: balance == 0 ? Colors.grey : (isReceivable ? AppColors.got : AppColors.gave),
-                fontWeight: FontWeight.bold,
-              ),
+    return PressScale(
+      onTap: () => Navigator.push(
+        context,
+        SlideFadeRoute(page: ContactDetailScreen(contact: contact)),
+      ),
+      child: Card(
+        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+        child: ListTile(
+          leading: CircleAvatar(
+            backgroundColor: AppColors.primary.withValues(alpha: 0.15),
+            child: Text(
+              contact.name.isNotEmpty ? contact.name[0].toUpperCase() : '?',
+              style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold),
             ),
-            Text(
-              balance == 0 ? l10n.settled : (
-                isBank 
-                ? (isReceivable ? l10n.currentBalance : l10n.lossBalance)
-                : (isReceivable ? l10n.youWillGet : l10n.youWillGive)
+          ),
+          title: Text(contact.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+          subtitle: Text(
+            isBank ? l10n.bank : (contact.mode == ContactMode.business ? (contact.category ?? l10n.business) : l10n.personal),
+          ),
+          trailing: Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                _currency.format(balance.abs()),
+                style: TextStyle(
+                  color: balance == 0 ? Colors.grey : (isReceivable ? AppColors.got : AppColors.gave),
+                  fontWeight: FontWeight.bold,
+                ),
               ),
-              style: const TextStyle(fontSize: 11, color: Colors.grey),
-            ),
-          ],
+              Text(
+                balance == 0
+                    ? l10n.settled
+                    : (isBank
+                        ? (isReceivable ? l10n.currentBalance : l10n.lossBalance)
+                        : (isReceivable ? l10n.youWillGet : l10n.youWillGive)),
+                style: const TextStyle(fontSize: 11, color: Colors.grey),
+              ),
+            ],
+          ),
         ),
       ),
     );

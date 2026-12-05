@@ -312,4 +312,28 @@ class AppLocalizationsMr extends AppLocalizations {
 
   @override
   String get accountDeleted => 'खाते आणि डेटा यशस्वीरित्या हटविला गेला.';
+
+  @override
+  String get inventoryAndStock => 'इन्व्हेंटरी आणि स्टॉक';
+
+  @override
+  String get billsAndPurchaseLists => 'बिल आणि खरेदी याद्या';
+
+  @override
+  String get bankFdsAndInterest => 'बँक एफडी आणि फिक्स्ड व्याज';
+
+  @override
+  String get smartCalculator => 'स्मार्ट कॅल्क्युलेटर';
+
+  @override
+  String get clearAllData => 'सर्व अ‍ॅप डेटा साफ करा';
+
+  @override
+  String get clearDataSubtitle => 'संपर्क, व्यवहार, स्टॉक आणि याद्या हटवा';
+
+  @override
+  String get advancePdfExport => 'अ‍ॅडव्हान्स पीडीएफ निर्यात';
+
+  @override
+  String get howToUse => 'कसे वापरावे';
 }

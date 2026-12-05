@@ -16,12 +16,12 @@ import 'pin_lock_screen.dart';
 import 'admin_panel_screen.dart';
 import '../services/security_service.dart';
 
-import 'package:qr_flutter/qr_flutter.dart';
 import '../models/user_profile.dart';
-import '../models/subscription_plan.dart';
 import '../widgets/calculator_sheet.dart';
 import 'inventory_screen.dart';
 import 'purchase_lists_screen.dart';
+import 'fixed_deposit_screen.dart';
+import 'subscription_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -32,86 +32,6 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   int _devTapCount = 0;
-
-  void _showPaymentDialog(BuildContext context, AdminConfig config, SubscriptionPlan plan, User user) {
-    final upiUri = Uri(
-      scheme: 'upi',
-      host: 'pay',
-      queryParameters: {
-        'pa': config.upiId,
-        'pn': 'Money Manage App',
-        'am': plan.price.toString(),
-        'cu': 'INR',
-        'tn': 'Premium ${plan.days} Days',
-      },
-    );
-
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Upgrade to ${plan.name}'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Text('Pay ₹${plan.price} for ${plan.days} days of Premium.'),
-              const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
-                child: QrImageView(
-                  data: upiUri.toString(),
-                  version: QrVersions.auto,
-                  size: 200.0,
-                ),
-              ),
-              const SizedBox(height: 8),
-              const Text('Scan with any UPI app', style: TextStyle(color: Colors.grey, fontSize: 12)),
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  icon: const Icon(Icons.payment),
-                  label: const Text('Pay with UPI App on this phone'),
-                  onPressed: () async {
-                    if (await canLaunchUrl(upiUri)) {
-                      await launchUrl(upiUri, mode: LaunchMode.externalApplication);
-                    } else {
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No UPI app found.')));
-                      }
-                    }
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          TextButton(
-            onPressed: () async {
-              // 1. Mark request in Firestore
-              try {
-                await LedgerService().requestActivation(plan.name);
-              } catch (e) {
-                debugPrint('Failed to log request: $e');
-              }
-
-              // 2. Open WhatsApp
-              final waUri = Uri.parse('https://wa.me/${config.adminWhatsApp}?text=Hello Admin, I have paid ₹${plan.price} for the ${plan.name} plan. My email is ${user.email}. Please activate my premium account.');
-              if (await canLaunchUrl(waUri)) {
-                await launchUrl(waUri, mode: LaunchMode.externalApplication);
-              }
-              if (context.mounted) Navigator.pop(ctx);
-            },
-            child: const Text('I Have Paid (Send to Admin)'),
-          ),
-        ],
-      ),
-    );
-  }
 
   void _handleDevTap() async {
     _devTapCount++;
@@ -252,6 +172,105 @@ class _SettingsScreenState extends State<SettingsScreen> {
         }
       }
     }
+  }
+
+  void _showClearDataDialog(BuildContext context) {
+    final confirmCtrl = TextEditingController();
+    bool isDeleting = false;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Row(
+            children: [
+              Icon(Icons.warning_amber_rounded, color: Colors.red, size: 28),
+              SizedBox(width: 8),
+              Text('Clear All Data?'),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.red.shade50,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: Colors.red.shade200),
+                  ),
+                  child: const Text(
+                    '⚠️ THIS ACTION IS PERMANENT & CANNOT BE UNDONE!\n\nThis will erase all your:\n'
+                    '• Ledger Contacts & Transactions\n'
+                    '• Inventory Products & Stock Logs\n'
+                    '• Bills & Purchase Checklists\n'
+                    '• Bank FDs & Fixed Investments',
+                    style: TextStyle(fontSize: 12, color: Colors.red, fontWeight: FontWeight.w600),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'Type DELETE in capital letters below to confirm:',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: confirmCtrl,
+                  autofocus: true,
+                  decoration: const InputDecoration(
+                    hintText: 'Type DELETE',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                  onChanged: (val) {
+                    setDialogState(() {});
+                  },
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: Colors.red),
+              onPressed: confirmCtrl.text.trim() != 'DELETE' || isDeleting
+                  ? null
+                  : () async {
+                      setDialogState(() => isDeleting = true);
+                      try {
+                        await LedgerService().deleteAllUserData();
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('All data has been cleared successfully.'),
+                              backgroundColor: Colors.red,
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        if (ctx.mounted) {
+                          ScaffoldMessenger.of(ctx).showSnackBar(
+                            SnackBar(content: Text('Failed to clear data: $e')),
+                          );
+                        }
+                      } finally {
+                        if (ctx.mounted) setDialogState(() => isDeleting = false);
+                      }
+                    },
+              child: isDeleting
+                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                  : const Text('CLEAR ALL DATA'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   void _showLanguagePicker(BuildContext context) {
@@ -450,85 +469,84 @@ class _SettingsScreenState extends State<SettingsScreen> {
           StreamBuilder<UserProfile?>(
             stream: LedgerService().watchCurrentUserProfile(),
             builder: (context, snapshot) {
-              final isPremium = snapshot.data?.isPremiumActive == true;
+              final profile = snapshot.data;
+              final isPremium = profile?.isPremiumActive == true;
 
-              return ListTile(
-                leading: Icon(
-                  isPremium ? Icons.workspace_premium : Icons.stars, 
-                  color: isPremium ? Colors.amber : Colors.grey,
-                  size: 32,
-                ),
-                title: Text(
-                  isPremium ? 'Premium Active' : 'Upgrade to Premium',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: isPremium ? Colors.amber.shade700 : null,
-                  ),
-                ),
-                subtitle: Text(
-                  isPremium ? 'Thank you for supporting Money Manage!' : 'Unlock all features and support development.',
-                  style: const TextStyle(fontSize: 12),
-                ),
-                onTap: isPremium ? null : () async {
-                  final config = await AdminService().getConfig();
-                  if (context.mounted) {
-                    showModalBottomSheet(
-                      context: context,
-                      builder: (ctx) => SafeArea(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Padding(
-                              padding: EdgeInsets.all(16.0),
-                              child: Text('Select a Premium Plan', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                            ),
-                            if (config.plans.isEmpty) const Text('No plans currently available.'),
-                            ...config.plans.map((p) => ListTile(
-                              leading: const Icon(Icons.star, color: Colors.amber),
-                              title: Text(p.name),
-                              subtitle: Text('${p.days} Days'),
-                              trailing: Text('₹${p.price}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppColors.primary)),
-                              onTap: () {
-                                Navigator.pop(ctx);
-                                if (user != null) {
-                                  _showPaymentDialog(context, config, p, user);
-                                }
-                              },
-                            )),
-                          ],
-                        ),
+              return Column(
+                children: [
+                  ListTile(
+                    leading: Icon(
+                      isPremium ? Icons.workspace_premium : Icons.stars,
+                      color: isPremium ? Colors.amber : Colors.grey,
+                      size: 32,
+                    ),
+                    title: Text(
+                      isPremium ? 'Premium Active' : 'Upgrade to Premium',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: isPremium ? Colors.amber.shade700 : null,
                       ),
-                    );
-                  }
-                },
+                    ),
+                    subtitle: Text(
+                      isPremium ? 'Thank you for supporting Money Manage!' : 'Unlock all features and support development.',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    onTap: () => SubscriptionScreen.show(context),
+                  ),
+
+                  const _SectionHeader(title: 'App Preferences'),
+                  ListTile(
+                    leading: const Icon(Icons.account_balance_outlined),
+                    title: Text(l10n.bankFdsAndInterest),
+                    subtitle: const Text('Track fixed deposits, maturity values & interest accumulation'),
+                    onTap: () {
+                      if (SubscriptionGate.check(context, profile)) {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const FixedDepositScreen()),
+                        );
+                      }
+                    },
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.checklist_outlined),
+                    title: Text(l10n.billsAndPurchaseLists),
+                    subtitle: const Text('Manage home, shop restock & utility bill checklists'),
+                    onTap: () {
+                      if (SubscriptionGate.check(context, profile)) {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const PurchaseListsScreen()),
+                        );
+                      }
+                    },
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.inventory_2_outlined),
+                    title: Text(l10n.inventoryAndStock),
+                    subtitle: const Text('Track products, stock in/out & low stock alerts'),
+                    onTap: () {
+                      if (SubscriptionGate.check(context, profile)) {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const InventoryScreen()),
+                        );
+                      }
+                    },
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.calculate_outlined),
+                    title: Text(l10n.smartCalculator),
+                    subtitle: const Text('Quick math calculations for expenses'),
+                    onTap: () {
+                      if (SubscriptionGate.check(context, profile)) {
+                        CalculatorSheet.show(context);
+                      }
+                    },
+                  ),
+                ],
               );
             },
-          ),
-          
-          const _SectionHeader(title: 'App Preferences'),
-          ListTile(
-            leading: const Icon(Icons.checklist_outlined),
-            title: const Text('Bills & Purchase Lists'),
-            subtitle: const Text('Manage home, shop restock & utility bill checklists'),
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const PurchaseListsScreen()),
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.inventory_2_outlined),
-            title: const Text('Inventory & Stock Management'),
-            subtitle: const Text('Track products, stock in/out & low stock alerts'),
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const InventoryScreen()),
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.calculate_outlined),
-            title: const Text('Smart Calculator'),
-            subtitle: const Text('Quick math calculations for expenses'),
-            onTap: () => CalculatorSheet.show(context),
           ),
           ListTile(
             leading: const Icon(Icons.auto_awesome, color: AppColors.primary),
@@ -557,6 +575,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
 
           const _SectionHeader(title: 'Account & Security'),
+          ListTile(
+            leading: const Icon(Icons.delete_forever_outlined, color: Colors.orange),
+            title: Text(l10n.clearAllData, style: const TextStyle(color: Colors.orange, fontWeight: FontWeight.bold)),
+            subtitle: Text(l10n.clearDataSubtitle, style: const TextStyle(fontSize: 12)),
+            onTap: () => _showClearDataDialog(context),
+          ),
           ListTile(
             leading: const Icon(Icons.lock_outline),
             title: const Text('Set App PIN'),

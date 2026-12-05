@@ -311,4 +311,28 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get accountDeleted => 'खाता और डेटा सफलतापूर्वक हटा दिया गया।';
+
+  @override
+  String get inventoryAndStock => 'इन्वेंट्री और स्टॉक';
+
+  @override
+  String get billsAndPurchaseLists => 'बिल और खरीद सूचियां';
+
+  @override
+  String get bankFdsAndInterest => 'बैंक एफडी और फिक्स्ड ब्याज';
+
+  @override
+  String get smartCalculator => 'स्मार्ट कैलकुलेटर';
+
+  @override
+  String get clearAllData => 'सभी ऐप डेटा साफ़ करें';
+
+  @override
+  String get clearDataSubtitle => 'संपर्क, लेन-देन, स्टॉक और सूचियां हटाएं';
+
+  @override
+  String get advancePdfExport => 'एडवांस पीडीएफ निर्यात';
+
+  @override
+  String get howToUse => 'उपयोग कैसे करें';
 }

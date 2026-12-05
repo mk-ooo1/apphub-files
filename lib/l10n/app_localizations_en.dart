@@ -310,4 +310,28 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get accountDeleted => 'Account and data deleted successfully.';
+
+  @override
+  String get inventoryAndStock => 'Inventory & Stock';
+
+  @override
+  String get billsAndPurchaseLists => 'Bills & Purchase Lists';
+
+  @override
+  String get bankFdsAndInterest => 'Bank FDs & Fixed Interest';
+
+  @override
+  String get smartCalculator => 'Smart Calculator';
+
+  @override
+  String get clearAllData => 'Clear All App Data';
+
+  @override
+  String get clearDataSubtitle => 'Wipe contacts, transactions, stock & lists';
+
+  @override
+  String get advancePdfExport => 'Advance PDF Export';
+
+  @override
+  String get howToUse => 'How to use';
 }

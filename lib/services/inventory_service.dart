@@ -206,6 +206,38 @@ class InventoryService {
     await batch.commit();
   }
 
+  Future<void> bulkDeleteProducts(List<String> productIds) async {
+    if (productIds.isEmpty) return;
+
+    for (var i = 0; i < productIds.length; i += 400) {
+      final end = (i + 400 < productIds.length) ? i + 400 : productIds.length;
+      final chunk = productIds.sublist(i, end);
+
+      final batch = _db.batch();
+      for (final id in chunk) {
+        batch.delete(_products.doc(id));
+      }
+      await batch.commit();
+    }
+
+    for (final id in productIds) {
+      final logs = await _stockLogs.where('productId', isEqualTo: id).get();
+      if (logs.docs.isNotEmpty) {
+        final logBatch = _db.batch();
+        for (final doc in logs.docs) {
+          logBatch.delete(doc.reference);
+        }
+        await logBatch.commit();
+      }
+    }
+  }
+
+  Future<void> deleteAllProducts() async {
+    final snap = await _products.get();
+    final ids = snap.docs.map((d) => d.id).toList();
+    await bulkDeleteProducts(ids);
+  }
+
   // ---------- Stock Adjustments (Stock In / Stock Out) ----------
 
   Future<void> adjustStock({

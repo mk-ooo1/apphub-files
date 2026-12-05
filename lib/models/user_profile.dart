@@ -19,6 +19,18 @@ class UserProfile {
 
   bool get isPremiumActive => isLifetimePremium || (premiumUntil != null && premiumUntil!.isAfter(DateTime.now()));
 
+  int get remainingDays {
+    if (isLifetimePremium) return -1;
+    if (premiumUntil == null) return 0;
+    return premiumUntil!.difference(DateTime.now()).inDays.clamp(0, 99999);
+  }
+
+  String get premiumStatusText {
+    if (isLifetimePremium) return 'Lifetime Unlimited Access';
+    if (isPremiumActive) return '$remainingDays Days Remaining';
+    return 'Free Account';
+  }
+
   Map<String, dynamic> toMap() {
     return {
       'uid': uid,

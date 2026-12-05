@@ -687,6 +687,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Account and data deleted successfully.'**
   String get accountDeleted;
+
+  /// No description provided for @inventoryAndStock.
+  ///
+  /// In en, this message translates to:
+  /// **'Inventory & Stock'**
+  String get inventoryAndStock;
+
+  /// No description provided for @billsAndPurchaseLists.
+  ///
+  /// In en, this message translates to:
+  /// **'Bills & Purchase Lists'**
+  String get billsAndPurchaseLists;
+
+  /// No description provided for @bankFdsAndInterest.
+  ///
+  /// In en, this message translates to:
+  /// **'Bank FDs & Fixed Interest'**
+  String get bankFdsAndInterest;
+
+  /// No description provided for @smartCalculator.
+  ///
+  /// In en, this message translates to:
+  /// **'Smart Calculator'**
+  String get smartCalculator;
+
+  /// No description provided for @clearAllData.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear All App Data'**
+  String get clearAllData;
+
+  /// No description provided for @clearDataSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Wipe contacts, transactions, stock & lists'**
+  String get clearDataSubtitle;
+
+  /// No description provided for @advancePdfExport.
+  ///
+  /// In en, this message translates to:
+  /// **'Advance PDF Export'**
+  String get advancePdfExport;
+
+  /// No description provided for @howToUse.
+  ///
+  /// In en, this message translates to:
+  /// **'How to use'**
+  String get howToUse;
 }
 
 class _AppLocalizationsDelegate

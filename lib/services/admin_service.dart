@@ -8,6 +8,10 @@ class AdminConfig {
   final String adminPassword;
   final String upiId;
   final String adminWhatsApp;
+  final String broadcastMessage;
+  final String broadcastSeverity; // 'info', 'warning', 'critical'
+  final DateTime? broadcastStart;
+  final DateTime? broadcastEnd;
   final List<SubscriptionPlan> plans;
 
   AdminConfig({
@@ -16,8 +20,20 @@ class AdminConfig {
     required this.adminPassword,
     required this.upiId,
     required this.adminWhatsApp,
+    this.broadcastMessage = '',
+    this.broadcastSeverity = 'info',
+    this.broadcastStart,
+    this.broadcastEnd,
     required this.plans,
   });
+
+  bool get isBroadcastActive {
+    if (broadcastMessage.trim().isEmpty) return false;
+    final now = DateTime.now();
+    if (broadcastStart != null && now.isBefore(broadcastStart!)) return false;
+    if (broadcastEnd != null && now.isAfter(broadcastEnd!)) return false;
+    return true;
+  }
 
   factory AdminConfig.fromMap(Map<String, dynamic> map) {
     return AdminConfig(
@@ -26,7 +42,11 @@ class AdminConfig {
       adminPassword: map['adminPassword'] ?? 'admin123',
       upiId: map['upiId'] ?? 'your_upi_id@ybl',
       adminWhatsApp: map['adminWhatsApp'] ?? '919876543210',
-      plans: map['plans'] != null 
+      broadcastMessage: map['broadcastMessage'] ?? '',
+      broadcastSeverity: map['broadcastSeverity'] ?? 'info',
+      broadcastStart: (map['broadcastStart'] as Timestamp?)?.toDate(),
+      broadcastEnd: (map['broadcastEnd'] as Timestamp?)?.toDate(),
+      plans: map['plans'] != null
           ? (map['plans'] as List).map((p) => SubscriptionPlan.fromMap(p)).toList()
           : [
               SubscriptionPlan(name: 'Monthly', days: 30, price: 99),
@@ -42,6 +62,10 @@ class AdminConfig {
       'adminPassword': adminPassword,
       'upiId': upiId,
       'adminWhatsApp': adminWhatsApp,
+      'broadcastMessage': broadcastMessage,
+      'broadcastSeverity': broadcastSeverity,
+      'broadcastStart': broadcastStart != null ? Timestamp.fromDate(broadcastStart!) : null,
+      'broadcastEnd': broadcastEnd != null ? Timestamp.fromDate(broadcastEnd!) : null,
       'plans': plans.map((p) => p.toMap()).toList(),
     };
   }
@@ -54,14 +78,12 @@ class AdminService {
 
   final _db = FirebaseFirestore.instance;
 
-  // We use a single, global document for app configuration.
   DocumentReference<Map<String, dynamic>> get _configDoc =>
       _db.collection('admin').doc('config');
 
   Stream<AdminConfig> watchConfig() {
     return _configDoc.snapshots().map((snap) {
       if (!snap.exists || snap.data() == null) {
-        // Return default config if doc doesn't exist yet
         return AdminConfig(
           updateMessage: 'New version available! Update now for best experience.',
           updateUrl: 'https://github.com/mk-ooo1/apphub-files/raw/main/money-manage/money-manage-latest.apk',
@@ -97,7 +119,6 @@ class AdminService {
       return AdminConfig.fromMap(snap.data()!);
     } catch (e) {
       debugPrint('Error getting admin config: $e');
-      // Fallback in case of permission or network errors
       return AdminConfig(
         updateMessage: 'New version available! Update now for best experience.',
         updateUrl: 'https://github.com/mk-ooo1/apphub-files/raw/main/money-manage/money-manage-latest.apk',
@@ -118,6 +139,51 @@ class AdminService {
     } catch (e) {
       debugPrint('Error updating admin config: $e');
       rethrow;
+    }
+  }
+
+  /// Admin Inspection: Fetch document item counts for a specific user
+  Future<Map<String, int>> getUserDataCounts(String targetUid) async {
+    final userDoc = _db.collection('users').doc(targetUid);
+    final stats = <String, int>{};
+
+    try {
+      final contacts = await userDoc.collection('contacts').get();
+      stats['contacts'] = contacts.docs.length;
+
+      final products = await userDoc.collection('products').get();
+      stats['products'] = products.docs.length;
+
+      final lists = await userDoc.collection('purchase_lists').get();
+      stats['purchase_lists'] = lists.docs.length;
+
+      final fds = await userDoc.collection('fixed_deposits').get();
+      stats['fixed_deposits'] = fds.docs.length;
+    } catch (e) {
+      debugPrint('Error inspecting user data counts: $e');
+    }
+
+    return stats;
+  }
+
+  /// Admin Action: Wipe all data subcollections for a target user
+  Future<void> adminWipeUserData(String targetUid) async {
+    final userDoc = _db.collection('users').doc(targetUid);
+    final collections = ['contacts', 'products', 'stock_logs', 'purchase_lists', 'fixed_deposits'];
+
+    for (final collName in collections) {
+      final snap = await userDoc.collection(collName).get();
+      final batch = _db.batch();
+      for (final doc in snap.docs) {
+        if (collName == 'contacts') {
+          final txns = await doc.reference.collection('transactions').get();
+          for (final tDoc in txns.docs) {
+            batch.delete(tDoc.reference);
+          }
+        }
+        batch.delete(doc.reference);
+      }
+      await batch.commit();
     }
   }
 }

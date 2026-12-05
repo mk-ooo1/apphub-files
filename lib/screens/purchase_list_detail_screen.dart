@@ -40,6 +40,11 @@ class _PurchaseListDetailScreenState extends State<PurchaseListDetailScreen> {
             ? item.actualAmount!.toStringAsFixed(2)
             : (item.amount > 0 ? item.amount.toStringAsFixed(2) : ''),
       );
+      final qtyCtrl = TextEditingController(
+        text: (item.actualQuantity != null && item.actualQuantity! > 0)
+            ? (item.actualQuantity! % 1 == 0 ? item.actualQuantity!.toInt().toString() : item.actualQuantity!.toStringAsFixed(1))
+            : (item.quantity % 1 == 0 ? item.quantity.toInt().toString() : item.quantity.toStringAsFixed(1)),
+      );
 
       showDialog(
         context: context,
@@ -48,7 +53,7 @@ class _PurchaseListDetailScreenState extends State<PurchaseListDetailScreen> {
             children: [
               const Icon(Icons.shopping_cart_checkout, color: AppColors.primary),
               const SizedBox(width: 8),
-              Expanded(child: Text('Purchase Price: ${item.name}', style: const TextStyle(fontSize: 16))),
+              Expanded(child: Text('Purchase Details: ${item.name}', style: const TextStyle(fontSize: 16))),
             ],
           ),
           content: Column(
@@ -56,20 +61,40 @@ class _PurchaseListDetailScreenState extends State<PurchaseListDetailScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Estimated Price: ${item.amount > 0 ? _currency.format(item.estimatedTotalPrice) : "Not set"}',
+                'Estimated: ${item.quantity % 1 == 0 ? item.quantity.toInt() : item.quantity} ${item.unit} | '
+                '${item.amount > 0 ? _currency.format(item.estimatedTotalPrice) : "Price not set"}',
                 style: const TextStyle(fontSize: 12, color: Colors.grey),
               ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: priceCtrl,
-                autofocus: true,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(
-                  labelText: 'Actual Purchase / Paid Price (₹)',
-                  prefixText: '₹ ',
-                  border: OutlineInputBorder(),
-                  helperText: 'Enter actual amount paid at counter',
-                ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: priceCtrl,
+                      autofocus: true,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: const InputDecoration(
+                        labelText: 'Paid Price (₹)',
+                        prefixText: '₹ ',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: qtyCtrl,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: InputDecoration(
+                        labelText: 'Purchased Qty',
+                        suffixText: item.unit,
+                        border: const OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -77,16 +102,17 @@ class _PurchaseListDetailScreenState extends State<PurchaseListDetailScreen> {
             TextButton(
               onPressed: () {
                 Navigator.pop(ctx);
-                _applyToggle(index, item.amount);
+                _applyToggle(index, item.amount, item.quantity);
               },
               child: const Text('Use Estimated'),
             ),
             FilledButton(
               style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
               onPressed: () {
-                final actual = double.tryParse(priceCtrl.text.trim()) ?? item.amount;
+                final actualPrice = double.tryParse(priceCtrl.text.trim()) ?? item.amount;
+                final actualQty = double.tryParse(qtyCtrl.text.trim()) ?? item.quantity;
                 Navigator.pop(ctx);
-                _applyToggle(index, actual);
+                _applyToggle(index, actualPrice, actualQty);
               },
               child: const Text('Confirm & Mark Paid'),
             ),
@@ -94,17 +120,18 @@ class _PurchaseListDetailScreenState extends State<PurchaseListDetailScreen> {
         ),
       );
     } else {
-      _applyToggle(index, null, setDone: false);
+      _applyToggle(index, null, null, setDone: false);
     }
   }
 
-  void _applyToggle(int index, double? actualAmount, {bool setDone = true}) {
+  void _applyToggle(int index, double? actualAmount, double? actualQuantity, {bool setDone = true}) {
     setState(() {
       final updatedItems = List<PurchaseListItem>.from(_currentList.items);
       final item = updatedItems[index];
       updatedItems[index] = item.copyWith(
         isDone: setDone,
         actualAmount: setDone ? actualAmount : item.actualAmount,
+        actualQuantity: setDone ? actualQuantity : item.actualQuantity,
       );
       _currentList = PurchaseList(
         id: _currentList.id,
@@ -379,8 +406,9 @@ class _PurchaseListDetailScreenState extends State<PurchaseListDetailScreen> {
                             ),
                           ),
                           subtitle: Text(
-                            'Qty: ${item.quantity % 1 == 0 ? item.quantity.toInt() : item.quantity} ${item.unit} | '
-                            '${item.isDone ? "Paid: ${_currency.format(item.totalPrice)} (Est: ${_currency.format(item.estimatedTotalPrice)})" : "Est: ${_currency.format(item.estimatedTotalPrice)}"}',
+                            'Qty: ${item.effectiveQuantity % 1 == 0 ? item.effectiveQuantity.toInt() : item.effectiveQuantity} ${item.unit}'
+                            '${item.isDone && item.actualQuantity != null && item.actualQuantity != item.quantity ? " (Est: ${item.quantity % 1 == 0 ? item.quantity.toInt() : item.quantity})" : ""} | '
+                            '${item.isDone ? "Paid: ${_currency.format(item.totalPrice)}" : "Est: ${_currency.format(item.estimatedTotalPrice)}"}',
                             style: TextStyle(
                               fontSize: 12,
                               color: item.isDone ? AppColors.got : null,

@@ -23,6 +23,101 @@ class _InventoryScreenState extends State<InventoryScreen> {
   String _searchQuery = '';
   String _filterStatus = 'all'; // 'all', 'low', 'out'
 
+  bool _isSelectionMode = false;
+  final Set<String> _selectedProductIds = {};
+
+  void _deleteSelectedProductsConfirm() {
+    if (_selectedProductIds.isEmpty) return;
+
+    final count = _selectedProductIds.length;
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Delete $count Products?'),
+        content: Text('Are you sure you want to delete these $count selected products? This action cannot be undone.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () async {
+              Navigator.pop(ctx);
+              final idsToDelete = _selectedProductIds.toList();
+              setState(() {
+                _selectedProductIds.clear();
+                _isSelectionMode = false;
+              });
+              await _service.bulkDeleteProducts(idsToDelete);
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('Successfully deleted $count products.')),
+                );
+              }
+            },
+            child: const Text('Delete Selected'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _deleteAllProductsConfirm() {
+    final confirmCtrl = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.warning_amber_rounded, color: Colors.red),
+            SizedBox(width: 8),
+            Text('Delete ALL Products?'),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              '⚠️ Are you sure you want to delete ALL inventory products & stock logs?\n\nType DELETE in capital letters to confirm:',
+              style: TextStyle(fontSize: 13),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: confirmCtrl,
+              autofocus: true,
+              decoration: const InputDecoration(
+                hintText: 'Type DELETE',
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () async {
+              if (confirmCtrl.text.trim() == 'DELETE') {
+                Navigator.pop(ctx);
+                setState(() {
+                  _selectedProductIds.clear();
+                  _isSelectionMode = false;
+                });
+                await _service.deleteAllProducts();
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('All inventory products deleted.')),
+                  );
+                }
+              }
+            },
+            child: const Text('DELETE ALL'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   void dispose() {
     _searchCtrl.dispose();
@@ -321,25 +416,77 @@ class _InventoryScreenState extends State<InventoryScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Inventory & Stock'),
+        title: Text(_isSelectionMode ? '${_selectedProductIds.length} Selected' : 'Inventory & Stock'),
         backgroundColor: AppColors.primary,
+        leading: _isSelectionMode
+            ? IconButton(
+                icon: const Icon(Icons.close),
+                onPressed: () {
+                  setState(() {
+                    _isSelectionMode = false;
+                    _selectedProductIds.clear();
+                  });
+                },
+              )
+            : null,
         actions: [
-          IconButton(
-            icon: const Icon(Icons.file_upload_outlined),
-            tooltip: 'Bulk Import Products',
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const BulkImportScreen()),
+          if (_isSelectionMode) ...[
+            IconButton(
+              icon: const Icon(Icons.delete, color: Colors.redAccent),
+              tooltip: 'Delete Selected Products',
+              onPressed: _deleteSelectedProductsConfirm,
             ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.add),
-            tooltip: 'Add Product',
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const AddProductScreen()),
+          ] else ...[
+            IconButton(
+              icon: const Icon(Icons.file_upload_outlined),
+              tooltip: 'Bulk Import Products',
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const BulkImportScreen()),
+              ),
             ),
-          ),
+            IconButton(
+              icon: const Icon(Icons.add),
+              tooltip: 'Add Product',
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const AddProductScreen()),
+              ),
+            ),
+            PopupMenuButton<String>(
+              icon: const Icon(Icons.more_vert),
+              onSelected: (val) {
+                if (val == 'select_delete') {
+                  setState(() => _isSelectionMode = true);
+                } else if (val == 'delete_all') {
+                  _deleteAllProductsConfirm();
+                }
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(
+                  value: 'select_delete',
+                  child: Row(
+                    children: [
+                      Icon(Icons.checklist, size: 20),
+                      SizedBox(width: 8),
+                      Text('Multi-Select Delete'),
+                    ],
+                  ),
+                ),
+                PopupMenuDivider(),
+                PopupMenuItem(
+                  value: 'delete_all',
+                  child: Row(
+                    children: [
+                      Icon(Icons.delete_forever, size: 20, color: Colors.red),
+                      SizedBox(width: 8),
+                      Text('Delete All Products', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
       body: StreamBuilder<List<ProductStock>>(
@@ -583,14 +730,16 @@ class _InventoryScreenState extends State<InventoryScreen> {
                             statusIcon = Icons.check_circle_outline;
                           }
 
+                          final isSelected = _selectedProductIds.contains(product.id);
+
                           return Container(
                             margin: const EdgeInsets.only(bottom: 12),
                             decoration: BoxDecoration(
-                              color: bgTint,
+                              color: isSelected ? AppColors.primary.withValues(alpha: 0.15) : bgTint,
                               borderRadius: BorderRadius.circular(16),
                               border: Border.all(
-                                color: statusColor.withValues(alpha: 0.3),
-                                width: 1.2,
+                                color: isSelected ? AppColors.primary : statusColor.withValues(alpha: 0.3),
+                                width: isSelected ? 2 : 1.2,
                               ),
                               boxShadow: [
                                 BoxShadow(
@@ -606,15 +755,48 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                 child: Row(
                                   crossAxisAlignment: CrossAxisAlignment.stretch,
                                   children: [
-                                    Container(
-                                      width: 6,
-                                      color: statusColor,
-                                    ),
+                                    if (_isSelectionMode)
+                                      Checkbox(
+                                        value: isSelected,
+                                        activeColor: AppColors.primary,
+                                        onChanged: (_) {
+                                          setState(() {
+                                            if (isSelected) {
+                                              _selectedProductIds.remove(product.id);
+                                            } else {
+                                              _selectedProductIds.add(product.id);
+                                            }
+                                          });
+                                        },
+                                      )
+                                    else
+                                      Container(
+                                        width: 6,
+                                        color: statusColor,
+                                      ),
                                     Expanded(
                                       child: Material(
                                         color: Colors.transparent,
                                         child: InkWell(
-                                          onTap: () => _openQuickAdjustSheet(product),
+                                          onTap: () {
+                                            if (_isSelectionMode) {
+                                              setState(() {
+                                                if (isSelected) {
+                                                  _selectedProductIds.remove(product.id);
+                                                } else {
+                                                  _selectedProductIds.add(product.id);
+                                                }
+                                              });
+                                            } else {
+                                              _openQuickAdjustSheet(product);
+                                            }
+                                          },
+                                          onLongPress: () {
+                                            setState(() {
+                                              _isSelectionMode = true;
+                                              _selectedProductIds.add(product.id);
+                                            });
+                                          },
                                           child: Padding(
                                             padding: const EdgeInsets.all(14.0),
                                             child: Column(

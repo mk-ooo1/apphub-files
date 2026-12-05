@@ -146,24 +146,23 @@ class LedgerService {
   Future<void> deleteTransaction(String id) => _txns.doc(id).delete();
 
   Future<void> deleteAllUserData() async {
-    final batch = _db.batch();
+    final userDoc = _db.collection('users').doc(_uid);
+    final collections = ['contacts', 'products', 'stock_logs', 'purchase_lists', 'fixed_deposits'];
 
-    // 1. Delete all contacts
-    final contactDocs = await _contacts.get();
-    for (final doc in contactDocs.docs) {
-      batch.delete(doc.reference);
+    for (final collName in collections) {
+      final snap = await userDoc.collection(collName).get();
+      final batch = _db.batch();
+      for (final doc in snap.docs) {
+        if (collName == 'contacts') {
+          final txns = await doc.reference.collection('transactions').get();
+          for (final tDoc in txns.docs) {
+            batch.delete(tDoc.reference);
+          }
+        }
+        batch.delete(doc.reference);
+      }
+      await batch.commit();
     }
-
-    // 2. Delete all transactions
-    final txnDocs = await _txns.get();
-    for (final doc in txnDocs.docs) {
-      batch.delete(doc.reference);
-    }
-
-    // 3. Delete user root document
-    batch.delete(_db.collection('users').doc(_uid));
-
-    await batch.commit();
   }
 
   Stream<List<LedgerTransaction>> watchTransactionsForContact(String contactId) {

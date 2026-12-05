@@ -111,5 +111,13 @@
   "deleteAccount": "Delete Account",
   "deleteAccountWarning": "This will permanently delete your account and all your data including contacts and transactions. This action cannot be undone.",
   "recentLoginRequired": "For security, please logout and log back in before deleting your account.",
-  "accountDeleted": "Account and data deleted successfully."
+  "accountDeleted": "Account and data deleted successfully.",
+  "inventoryAndStock": "Inventory & Stock",
+  "billsAndPurchaseLists": "Bills & Purchase Lists",
+  "bankFdsAndInterest": "Bank FDs & Fixed Interest",
+  "smartCalculator": "Smart Calculator",
+  "clearAllData": "Clear All App Data",
+  "clearDataSubtitle": "Wipe contacts, transactions, stock & lists",
+  "advancePdfExport": "Advance PDF Export",
+  "howToUse": "How to use"
 }

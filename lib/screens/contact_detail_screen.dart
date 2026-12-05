@@ -6,6 +6,7 @@ import '../models/contact.dart';
 import '../models/ledger_transaction.dart';
 import '../services/ledger_service.dart';
 import '../services/receipt_service.dart';
+import '../widgets/advance_pdf_export_sheet.dart';
 import '../utils/theme.dart';
 import 'add_transaction_screen.dart';
 import 'add_contact_screen.dart';
@@ -44,24 +45,24 @@ class _ContactDetailScreenState extends State<ContactDetailScreen> {
   }
 
   Future<void> _exportLedger(List<LedgerTransaction> txns, bool isPdf) async {
-    final chronological = txns.reversed.toList();
-    final File file;
     if (isPdf) {
-      file = await ReceiptService.buildFullLedgerPdf(
+      AdvancePdfExportSheet.show(
+        context,
         contact: widget.contact,
-        txns: chronological,
+        transactions: txns,
       );
     } else {
-      file = await ReceiptService.generateLedgerCsv(
+      final chronological = txns.reversed.toList();
+      final file = await ReceiptService.generateLedgerCsv(
         contact: widget.contact,
         txns: chronological,
       );
+      await ReceiptService.shareReceipt(
+        file,
+        text: 'Money report for ${widget.contact.name}',
+        phone: widget.contact.phone,
+      );
     }
-    await ReceiptService.shareReceipt(
-      file,
-      text: 'Money report for ${widget.contact.name}',
-      phone: widget.contact.phone,
-    );
   }
 
   @override
