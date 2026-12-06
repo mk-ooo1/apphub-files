@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:money_manage_app/l10n/app_localizations.dart';
 import '../models/contact.dart';
 import '../models/ledger_transaction.dart';
@@ -63,6 +65,105 @@ class _ContactDetailScreenState extends State<ContactDetailScreen> {
         phone: widget.contact.phone,
       );
     }
+  }
+
+  void _showSmsReminderDialog(BuildContext context, double currentBalance) {
+    final cleanPhone = widget.contact.phone.replaceAll(' ', '').replaceAll('-', '');
+    final isReceivable = currentBalance >= 0;
+    final absAmount = currentBalance.abs();
+
+    final defaultMessage = isReceivable
+        ? 'Dear ${widget.contact.name}, your total pending balance on Money Manage is ${_currency.format(absAmount)}. Please clear the payment at your earliest convenience. Thank you!'
+        : 'Dear ${widget.contact.name}, I have a pending balance of ${_currency.format(absAmount)} to pay you. Thank you!';
+
+    final messageCtrl = TextEditingController(text: defaultMessage);
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Row(
+          children: [
+            const Icon(Icons.sms, color: AppColors.primary),
+            const SizedBox(width: 8),
+            Expanded(child: Text('SMS Reminder: ${widget.contact.name}', style: const TextStyle(fontSize: 16))),
+          ],
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Phone: ${widget.contact.phone.isEmpty ? "No phone saved" : widget.contact.phone}',
+                style: const TextStyle(fontSize: 12, color: Colors.grey),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: messageCtrl,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'SMS Reminder Message',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                '• "Send Local SIM SMS" uses your mobile plan SMS pack.\n• "Send WhatsApp" opens WhatsApp directly.',
+                style: TextStyle(fontSize: 11, color: Colors.grey),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(foregroundColor: AppColors.primary),
+            icon: const Icon(Icons.chat_bubble_outline, size: 16),
+            label: const Text('WhatsApp'),
+            onPressed: () async {
+              if (cleanPhone.isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please add a phone number first.')));
+                return;
+              }
+              final waUri = Uri.parse('https://wa.me/$cleanPhone?text=${Uri.encodeComponent(messageCtrl.text.trim())}');
+              if (await canLaunchUrl(waUri)) {
+                await launchUrl(waUri, mode: LaunchMode.externalApplication);
+              }
+              if (ctx.mounted) Navigator.pop(ctx);
+            },
+          ),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
+            icon: const Icon(Icons.sms, size: 16),
+            label: const Text('Send Local SIM SMS'),
+            onPressed: () async {
+              if (cleanPhone.isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please add a phone number first.')));
+                return;
+              }
+              final smsUri = Uri(
+                scheme: 'sms',
+                path: cleanPhone,
+                queryParameters: <String, String>{
+                  'body': messageCtrl.text.trim(),
+                },
+              );
+              if (await canLaunchUrl(smsUri)) {
+                await launchUrl(smsUri, mode: LaunchMode.externalApplication);
+              } else {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not open SMS app on this device.')));
+                }
+              }
+              if (ctx.mounted) Navigator.pop(ctx);
+            },
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -145,8 +246,31 @@ class _ContactDetailScreenState extends State<ContactDetailScreen> {
         if (isBank) {
           return Scaffold(
             appBar: AppBar(
-              title: Text(widget.contact.name),
+              title: Row(
+                children: [
+                  Expanded(child: Text(widget.contact.name, overflow: TextOverflow.ellipsis)),
+                  if (widget.contact.isLinked) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(color: Colors.blue.shade100, borderRadius: BorderRadius.circular(4)),
+                      child: const Row(
+                        children: [
+                          Icon(Icons.sync, size: 12, color: Colors.blue),
+                          SizedBox(width: 2),
+                          Text('2-WAY SYNC', style: TextStyle(fontSize: 9, color: Colors.blue, fontWeight: FontWeight.bold)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
               actions: [
+                IconButton(
+                  icon: const Icon(Icons.sms_outlined),
+                  tooltip: 'Send Local SIM SMS / WhatsApp Reminder',
+                  onPressed: () => _showSmsReminderDialog(context, LedgerService.contactBalance(widget.contact, txns)),
+                ),
                 PopupMenuButton<String>(
                   icon: const Icon(Icons.file_download_outlined),
                   tooltip: l10n.exportReport,
@@ -198,8 +322,31 @@ class _ContactDetailScreenState extends State<ContactDetailScreen> {
           length: 2,
           child: Scaffold(
             appBar: AppBar(
-              title: Text(widget.contact.name),
+              title: Row(
+                children: [
+                  Expanded(child: Text(widget.contact.name, overflow: TextOverflow.ellipsis)),
+                  if (widget.contact.isLinked) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(color: Colors.blue.shade100, borderRadius: BorderRadius.circular(4)),
+                      child: const Row(
+                        children: [
+                          Icon(Icons.sync, size: 12, color: Colors.blue),
+                          SizedBox(width: 2),
+                          Text('2-WAY SYNC', style: TextStyle(fontSize: 9, color: Colors.blue, fontWeight: FontWeight.bold)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
               actions: [
+                IconButton(
+                  icon: const Icon(Icons.sms_outlined),
+                  tooltip: 'Send Local SIM SMS / WhatsApp Reminder',
+                  onPressed: () => _showSmsReminderDialog(context, LedgerService.contactBalance(widget.contact, txns)),
+                ),
                 PopupMenuButton<String>(
                   icon: const Icon(Icons.file_download_outlined),
                   tooltip: l10n.exportReport,
@@ -261,6 +408,22 @@ class _ContactDetailScreenState extends State<ContactDetailScreen> {
   }
 
   Widget _buildFAB(AppLocalizations l10n) {
+    final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    if (widget.contact.isReadOnlyFor(currentUid)) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        decoration: BoxDecoration(color: Colors.blue.shade100, borderRadius: BorderRadius.circular(20)),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.lock_outline, size: 16, color: Colors.blue),
+            const SizedBox(width: 6),
+            Text('Read-Only (Managed by ${widget.contact.name})', style: const TextStyle(fontSize: 12, color: Colors.blue, fontWeight: FontWeight.bold)),
+          ],
+        ),
+      );
+    }
+
     return StreamBuilder<UserProfile?>(
       stream: _service.watchCurrentUserProfile(),
       builder: (context, snapshot) {
@@ -376,6 +539,30 @@ class _TransactionListViewState extends State<_TransactionListView> {
             breakdown: widget.breakdown,
             contact: widget.contact,
             tabType: widget.tabType),
+        if (widget.contact.isLinked && widget.contact.enableSync)
+          Container(
+            margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: Colors.blue.shade50,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: Colors.blue.shade300),
+            ),
+            child: Row(
+              children: [
+                Icon(widget.contact.syncPermission == 'creator_only' ? Icons.lock : Icons.sync, color: Colors.blue, size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    widget.contact.syncPermission == 'creator_only'
+                        ? '🔒 Read-Only Synced Account: Entries managed by owner (${widget.contact.name}).'
+                        : '🔗 Live 2-Way Synced: Both you and ${widget.contact.name} can view and edit entries in real-time!',
+                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.blue),
+                  ),
+                ),
+              ],
+            ),
+          ),
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
           child: Row(

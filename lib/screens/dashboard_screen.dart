@@ -23,6 +23,7 @@ import 'inventory_screen.dart';
 import 'purchase_lists_screen.dart';
 import 'fixed_deposit_screen.dart';
 import 'subscription_screen.dart';
+import 'business_analytics_screen.dart';
 import '../services/security_service.dart';
 import '../models/user_profile.dart';
 import '../widgets/calculator_sheet.dart';
@@ -147,6 +148,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
               title: Text(l10n.moneyManage),
               backgroundColor: AppColors.primary,
               actions: [
+                IconButton(
+                  icon: const Icon(Icons.trending_up),
+                  tooltip: 'Business Health & Daybook',
+                  onPressed: () {
+                    if (SubscriptionGate.check(context, profile)) {
+                      Navigator.push(context, SlideFadeRoute(page: const BusinessAnalyticsScreen()));
+                    }
+                  },
+                ),
                 IconButton(
                   icon: const Icon(Icons.checklist_outlined),
                   tooltip: l10n.billsAndPurchaseLists,

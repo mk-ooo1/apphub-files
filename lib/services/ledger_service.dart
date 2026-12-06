@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 import '../models/contact.dart';
 import '../models/ledger_transaction.dart';
@@ -110,14 +111,89 @@ class LedgerService {
 
   Future<String> addContact(LedgerContact c) async {
     final id = c.id.isNotEmpty ? c.id : _uuid.v4();
-    await _contacts.doc(id).set(c.toMap());
+
+    // Check if phone/email matches any registered UserProfile
+    String? matchedUid;
+    if (c.phone.trim().isNotEmpty) {
+      final cleanPhone = c.phone.replaceAll(' ', '').replaceAll('-', '');
+      final usersSnap = await _db.collection('users').get();
+      for (final doc in usersSnap.docs) {
+        if (doc.id == _uid) continue;
+        final data = doc.data();
+        final userEmail = (data['email'] as String? ?? '').toLowerCase();
+        final userName = (data['name'] as String? ?? '').toLowerCase();
+        if (userEmail == cleanPhone.toLowerCase() || userName == cleanPhone.toLowerCase()) {
+          matchedUid = doc.id;
+          break;
+        }
+      }
+    }
+
+    final newContact = LedgerContact(
+      id: id,
+      name: c.name,
+      phone: c.phone,
+      mode: c.mode,
+      category: c.category,
+      openingBalance: c.openingBalance,
+      createdAt: c.createdAt,
+      photoUrl: c.photoUrl,
+      linkedUid: matchedUid ?? c.linkedUid,
+      enableSync: c.enableSync,
+      syncPermission: c.syncPermission,
+      creatorUid: c.creatorUid ?? _uid,
+    );
+
+    await _contacts.doc(id).set(newContact.toMap());
+
+    // If linked & sync enabled, also ensure a mirror contact exists on the other user's app!
+    if (newContact.linkedUid != null && newContact.enableSync) {
+      final currentUserDoc = await _db.collection('users').doc(_uid).get();
+      final currentName = currentUserDoc.data()?['name'] ?? 'User';
+      final currentEmail = currentUserDoc.data()?['email'] ?? '';
+
+      final mirrorContactDoc = _db.collection('users').doc(newContact.linkedUid).collection('contacts').doc(_uid);
+      final mirrorContact = LedgerContact(
+        id: _uid,
+        name: currentName,
+        phone: currentEmail,
+        mode: c.mode,
+        category: 'Synced Account',
+        openingBalance: -c.openingBalance,
+        createdAt: DateTime.now(),
+        linkedUid: _uid,
+        enableSync: newContact.enableSync,
+        syncPermission: newContact.syncPermission,
+        creatorUid: newContact.creatorUid,
+      );
+      await mirrorContactDoc.set(mirrorContact.toMap(), SetOptions(merge: true));
+    }
+
     return id;
   }
 
-  Future<void> updateContact(LedgerContact c) => _contacts.doc(c.id).update(c.toMap());
+  Future<void> updateContact(LedgerContact c) async {
+    await _contacts.doc(c.id).update(c.toMap());
+
+    // Update mirror contact settings if linked
+    if (c.isLinked) {
+      try {
+        await _db
+            .collection('users')
+            .doc(c.linkedUid)
+            .collection('contacts')
+            .doc(_uid)
+            .update({
+          'enableSync': c.enableSync,
+          'syncPermission': c.syncPermission,
+        });
+      } catch (e) {
+        debugPrint('Error updating mirror contact: $e');
+      }
+    }
+  }
 
   Future<void> deleteContact(String contactId) async {
-    // Delete contact and all its transactions together.
     final batch = _db.batch();
     batch.delete(_contacts.doc(contactId));
     final txns = await _txns.where('contactId', isEqualTo: contactId).get();
@@ -136,14 +212,127 @@ class LedgerService {
   // ---------- Transactions ----------
 
   Future<String> addTransaction(LedgerTransaction t) async {
+    final contactDoc = await _contacts.doc(t.contactId).get();
+    if (contactDoc.exists && contactDoc.data() != null) {
+      final contact = LedgerContact.fromMap(contactDoc.id, contactDoc.data()!);
+      if (contact.isReadOnlyFor(_uid)) {
+        throw Exception('ReadOnly: Only the account owner can add entries to this account.');
+      }
+    }
+
     final id = t.id.isNotEmpty ? t.id : _uuid.v4();
     await _txns.doc(id).set(t.toMap());
+
+    // 2-Way Live Sync: If contact is linked AND sync is enabled
+    try {
+      if (contactDoc.exists && contactDoc.data() != null) {
+        final contact = LedgerContact.fromMap(contactDoc.id, contactDoc.data()!);
+        if (contact.isLinked && contact.enableSync) {
+          final invertedDirection = t.direction == TxnDirection.gave ? TxnDirection.got : TxnDirection.gave;
+          final mirrorTxn = LedgerTransaction(
+            id: id,
+            contactId: _uid,
+            amount: t.amount,
+            direction: invertedDirection,
+            type: t.type,
+            date: t.date,
+            note: t.note != null ? '${t.note} (Synced)' : 'Synced Entry',
+            reminderAt: t.reminderAt,
+            reminderRepeat: t.reminderRepeat,
+            isLocked: t.isLocked,
+          );
+
+          await _db
+              .collection('users')
+              .doc(contact.linkedUid)
+              .collection('contacts')
+              .doc(_uid)
+              .collection('transactions')
+              .doc(id)
+              .set(mirrorTxn.toMap());
+        }
+      }
+    } catch (e) {
+      debugPrint('Error syncing 2-way transaction: $e');
+    }
+
     return id;
   }
 
-  Future<void> updateTransaction(LedgerTransaction t) => _txns.doc(t.id).update(t.toMap());
+  Future<void> updateTransaction(LedgerTransaction t) async {
+    final contactDoc = await _contacts.doc(t.contactId).get();
+    if (contactDoc.exists && contactDoc.data() != null) {
+      final contact = LedgerContact.fromMap(contactDoc.id, contactDoc.data()!);
+      if (contact.isReadOnlyFor(_uid)) {
+        throw Exception('ReadOnly: Only the account owner can edit entries in this account.');
+      }
+    }
 
-  Future<void> deleteTransaction(String id) => _txns.doc(id).delete();
+    await _txns.doc(t.id).update(t.toMap());
+
+    try {
+      if (contactDoc.exists && contactDoc.data() != null) {
+        final contact = LedgerContact.fromMap(contactDoc.id, contactDoc.data()!);
+        if (contact.isLinked && contact.enableSync) {
+          final invertedDirection = t.direction == TxnDirection.gave ? TxnDirection.got : TxnDirection.gave;
+          final mirrorTxn = LedgerTransaction(
+            id: t.id,
+            contactId: _uid,
+            amount: t.amount,
+            direction: invertedDirection,
+            type: t.type,
+            date: t.date,
+            note: t.note != null ? '${t.note} (Synced)' : 'Synced Entry',
+            reminderAt: t.reminderAt,
+            reminderRepeat: t.reminderRepeat,
+            isLocked: t.isLocked,
+          );
+
+          await _db
+              .collection('users')
+              .doc(contact.linkedUid)
+              .collection('contacts')
+              .doc(_uid)
+              .collection('transactions')
+              .doc(t.id)
+              .set(mirrorTxn.toMap(), SetOptions(merge: true));
+        }
+      }
+    } catch (e) {
+      debugPrint('Error updating 2-way synced transaction: $e');
+    }
+  }
+
+  Future<void> deleteTransaction(String id) async {
+    try {
+      final txnDoc = await _txns.doc(id).get();
+      if (txnDoc.exists && txnDoc.data() != null) {
+        final txn = LedgerTransaction.fromMap(txnDoc.id, txnDoc.data()!);
+        final contactDoc = await _contacts.doc(txn.contactId).get();
+        if (contactDoc.exists && contactDoc.data() != null) {
+          final contact = LedgerContact.fromMap(contactDoc.id, contactDoc.data()!);
+          if (contact.isReadOnlyFor(_uid)) {
+            throw Exception('ReadOnly: Only the account owner can delete entries in this account.');
+          }
+
+          if (contact.isLinked && contact.enableSync) {
+            await _db
+                .collection('users')
+                .doc(contact.linkedUid)
+                .collection('contacts')
+                .doc(_uid)
+                .collection('transactions')
+                .doc(id)
+                .delete();
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('Error deleting 2-way synced transaction: $e');
+    }
+
+    await _txns.doc(id).delete();
+  }
 
   Future<void> deleteAllUserData() async {
     final userDoc = _db.collection('users').doc(_uid);

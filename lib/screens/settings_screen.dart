@@ -22,6 +22,7 @@ import 'inventory_screen.dart';
 import 'purchase_lists_screen.dart';
 import 'fixed_deposit_screen.dart';
 import 'subscription_screen.dart';
+import 'business_analytics_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -495,6 +496,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
 
                   const _SectionHeader(title: 'App Preferences'),
+                  ListTile(
+                    leading: const Icon(Icons.trending_up, color: AppColors.primary),
+                    title: const Text('Business Health & Daybook'),
+                    subtitle: const Text('Track growth rate, cash vs online flow & daily drawer settle'),
+                    onTap: () {
+                      if (SubscriptionGate.check(context, profile)) {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const BusinessAnalyticsScreen()),
+                        );
+                      }
+                    },
+                  ),
                   ListTile(
                     leading: const Icon(Icons.account_balance_outlined),
                     title: Text(l10n.bankFdsAndInterest),

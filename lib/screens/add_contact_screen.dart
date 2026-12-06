@@ -21,6 +21,10 @@ class _AddContactScreenState extends State<AddContactScreen> {
   late final _openingCtrl =
       TextEditingController(text: (widget.existing?.openingBalance ?? 0).toString());
   late ContactMode _mode = widget.forcedMode ?? widget.existing?.mode ?? ContactMode.personal;
+
+  late bool _enableSync = widget.existing?.enableSync ?? true;
+  late String _syncPermission = widget.existing?.syncPermission ?? 'both';
+
   bool _saving = false;
 
   bool get _isEditing => widget.existing != null;
@@ -38,6 +42,10 @@ class _AddContactScreenState extends State<AddContactScreen> {
       category: _categoryCtrl.text.trim().isEmpty ? null : _categoryCtrl.text.trim(),
       openingBalance: double.tryParse(_openingCtrl.text) ?? 0,
       createdAt: widget.existing?.createdAt ?? DateTime.now(),
+      linkedUid: widget.existing?.linkedUid,
+      enableSync: _enableSync,
+      syncPermission: _syncPermission,
+      creatorUid: widget.existing?.creatorUid,
     );
     if (_isEditing) {
       await _service.updateContact(contact);
@@ -95,6 +103,27 @@ class _AddContactScreenState extends State<AddContactScreen> {
                   border: const OutlineInputBorder(),
                 ),
               ),
+              const Divider(height: 28),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Enable 2-Way Live Sync', style: TextStyle(fontWeight: FontWeight.bold)),
+                subtitle: const Text('Mirrors Gave/Got entries live to target registered user\'s app', style: TextStyle(fontSize: 12)),
+                value: _enableSync,
+                onChanged: (val) => setState(() => _enableSync = val),
+              ),
+              if (_enableSync) ...[
+                const SizedBox(height: 6),
+                const Text('Editing Permission:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.grey)),
+                const SizedBox(height: 6),
+                SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(value: 'both', label: Text('👥 Both Edit'), icon: Icon(Icons.people_outline)),
+                    ButtonSegment(value: 'creator_only', label: Text('🔒 Owner Only Edit'), icon: Icon(Icons.lock_outline)),
+                  ],
+                  selected: {_syncPermission},
+                  onSelectionChanged: (set) => setState(() => _syncPermission = set.first),
+                ),
+              ],
             ],
             const SizedBox(height: 12),
             TextFormField(
