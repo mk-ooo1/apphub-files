@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart';
 import '../models/subscription_plan.dart';
 
 class AdminConfig {
+  final bool isForceUpdateEnabled;
+  final String targetVersion; // e.g. "1.0.0" or "2.1.0"
   final String updateMessage;
   final String updateUrl;
   final String adminPassword;
@@ -15,6 +17,8 @@ class AdminConfig {
   final List<SubscriptionPlan> plans;
 
   AdminConfig({
+    this.isForceUpdateEnabled = false,
+    this.targetVersion = '1.0.0',
     required this.updateMessage,
     required this.updateUrl,
     required this.adminPassword,
@@ -37,6 +41,8 @@ class AdminConfig {
 
   factory AdminConfig.fromMap(Map<String, dynamic> map) {
     return AdminConfig(
+      isForceUpdateEnabled: map['isForceUpdateEnabled'] == true,
+      targetVersion: map['targetVersion'] ?? '1.0.0',
       updateMessage: map['updateMessage'] ?? 'New version available! Update now for best experience.',
       updateUrl: map['updateUrl'] ?? 'https://github.com/mk-ooo1/apphub-files/raw/main/money-manage/money-manage-latest.apk',
       adminPassword: map['adminPassword'] ?? 'admin123',
@@ -57,6 +63,8 @@ class AdminConfig {
 
   Map<String, dynamic> toMap() {
     return {
+      'isForceUpdateEnabled': isForceUpdateEnabled,
+      'targetVersion': targetVersion,
       'updateMessage': updateMessage,
       'updateUrl': updateUrl,
       'adminPassword': adminPassword,
@@ -85,6 +93,8 @@ class AdminService {
     return _configDoc.snapshots().map((snap) {
       if (!snap.exists || snap.data() == null) {
         return AdminConfig(
+          isForceUpdateEnabled: false,
+          targetVersion: '1.0.0',
           updateMessage: 'New version available! Update now for best experience.',
           updateUrl: 'https://github.com/mk-ooo1/apphub-files/raw/main/money-manage/money-manage-latest.apk',
           adminPassword: 'admin123',
@@ -105,6 +115,8 @@ class AdminService {
       final snap = await _configDoc.get();
       if (!snap.exists || snap.data() == null) {
         return AdminConfig(
+          isForceUpdateEnabled: false,
+          targetVersion: '1.0.0',
           updateMessage: 'New version available! Update now for best experience.',
           updateUrl: 'https://github.com/mk-ooo1/apphub-files/raw/main/money-manage/money-manage-latest.apk',
           adminPassword: 'admin123',
@@ -120,6 +132,8 @@ class AdminService {
     } catch (e) {
       debugPrint('Error getting admin config: $e');
       return AdminConfig(
+        isForceUpdateEnabled: false,
+        targetVersion: '1.0.0',
         updateMessage: 'New version available! Update now for best experience.',
         updateUrl: 'https://github.com/mk-ooo1/apphub-files/raw/main/money-manage/money-manage-latest.apk',
         adminPassword: 'admin123',

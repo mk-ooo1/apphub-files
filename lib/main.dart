@@ -35,6 +35,7 @@ class MoneyManageApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final localeProvider = Provider.of<LocaleProvider>(context);
+    final userPrefs = Provider.of<UserPrefsProvider>(context);
 
     return MaterialApp(
       title: 'Money Manage',
@@ -43,6 +44,15 @@ class MoneyManageApp extends StatelessWidget {
       locale: localeProvider.locale,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
+      builder: (context, child) {
+        final scale = userPrefs.textScaleFactor;
+        return MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: TextScaler.linear(scale),
+          ),
+          child: child!,
+        );
+      },
       // One single entry point that manages app state
       home: const AppContentSwitcher(),
     );

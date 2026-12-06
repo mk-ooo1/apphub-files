@@ -173,22 +173,65 @@ class LedgerService {
   }
 
   Future<void> updateContact(LedgerContact c) async {
-    await _contacts.doc(c.id).update(c.toMap());
+    String? matchedUid = c.linkedUid;
 
-    // Update mirror contact settings if linked
-    if (c.isLinked) {
+    // Check if phone/email matches any registered UserProfile
+    if (c.phone.trim().isNotEmpty) {
+      final cleanPhone = c.phone.replaceAll(' ', '').replaceAll('-', '').toLowerCase();
+      final usersSnap = await _db.collection('users').get();
+      for (final doc in usersSnap.docs) {
+        if (doc.id == _uid) continue;
+        final data = doc.data();
+        final userEmail = (data['email'] as String? ?? '').toLowerCase();
+        final userName = (data['name'] as String? ?? '').toLowerCase();
+        if (userEmail == cleanPhone || userName == cleanPhone) {
+          matchedUid = doc.id;
+          break;
+        }
+      }
+    }
+
+    final updatedContact = LedgerContact(
+      id: c.id,
+      name: c.name,
+      phone: c.phone,
+      mode: c.mode,
+      category: c.category,
+      openingBalance: c.openingBalance,
+      createdAt: c.createdAt,
+      photoUrl: c.photoUrl,
+      linkedUid: matchedUid,
+      enableSync: c.enableSync,
+      syncPermission: c.syncPermission,
+      creatorUid: c.creatorUid ?? _uid,
+    );
+
+    await _contacts.doc(c.id).set(updatedContact.toMap(), SetOptions(merge: true));
+
+    // If linked & sync enabled, also update/create mirror contact on target user's app!
+    if (updatedContact.linkedUid != null && updatedContact.enableSync) {
       try {
-        await _db
-            .collection('users')
-            .doc(c.linkedUid)
-            .collection('contacts')
-            .doc(_uid)
-            .update({
-          'enableSync': c.enableSync,
-          'syncPermission': c.syncPermission,
-        });
+        final currentUserDoc = await _db.collection('users').doc(_uid).get();
+        final currentName = currentUserDoc.data()?['name'] ?? 'User';
+        final currentEmail = currentUserDoc.data()?['email'] ?? '';
+
+        final mirrorContactDoc = _db.collection('users').doc(updatedContact.linkedUid).collection('contacts').doc(_uid);
+        final mirrorContact = LedgerContact(
+          id: _uid,
+          name: currentName,
+          phone: currentEmail,
+          mode: c.mode,
+          category: 'Synced Account',
+          openingBalance: -c.openingBalance,
+          createdAt: DateTime.now(),
+          linkedUid: _uid,
+          enableSync: updatedContact.enableSync,
+          syncPermission: updatedContact.syncPermission,
+          creatorUid: updatedContact.creatorUid,
+        );
+        await mirrorContactDoc.set(mirrorContact.toMap(), SetOptions(merge: true));
       } catch (e) {
-        debugPrint('Error updating mirror contact: $e');
+        debugPrint('Error updating 2-way mirror contact: $e');
       }
     }
   }

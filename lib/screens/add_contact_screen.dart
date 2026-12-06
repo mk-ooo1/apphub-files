@@ -93,7 +93,16 @@ class _AddContactScreenState extends State<AddContactScreen> {
                 controller: _phoneCtrl,
                 keyboardType: TextInputType.phone,
                 decoration: InputDecoration(
-                    labelText: '${l10n.phone} (for WhatsApp)', border: const OutlineInputBorder()),
+                  labelText: '${l10n.phone} or Email (for 2-Way Live Sync)',
+                  border: const OutlineInputBorder(),
+                  helperText: _enableSync ? 'Required for 2-Way Live Sync to match registered users' : null,
+                ),
+                validator: (v) {
+                  if (_enableSync && (v == null || v.trim().isEmpty)) {
+                    return 'Phone or Email is required for 2-Way Live Sync';
+                  }
+                  return null;
+                },
               ),
               const SizedBox(height: 12),
               TextFormField(

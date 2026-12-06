@@ -18,12 +18,14 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
   final _formKey = GlobalKey<FormState>();
   late TextEditingController _msgCtrl;
   late TextEditingController _urlCtrl;
+  late TextEditingController _versionCtrl;
   late TextEditingController _pwdCtrl;
   late TextEditingController _upiCtrl;
   late TextEditingController _waCtrl;
   late TextEditingController _broadcastMsgCtrl;
   late List<SubscriptionPlan> _plans;
 
+  late bool _isForceUpdateEnabled = widget.currentConfig.isForceUpdateEnabled;
   String _broadcastSeverity = 'info';
   DateTime? _broadcastStart;
   DateTime? _broadcastEnd;
@@ -35,8 +37,10 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
   @override
   void initState() {
     super.initState();
+    _isForceUpdateEnabled = widget.currentConfig.isForceUpdateEnabled;
     _msgCtrl = TextEditingController(text: widget.currentConfig.updateMessage);
     _urlCtrl = TextEditingController(text: widget.currentConfig.updateUrl);
+    _versionCtrl = TextEditingController(text: widget.currentConfig.targetVersion);
     _pwdCtrl = TextEditingController(text: widget.currentConfig.adminPassword);
     _upiCtrl = TextEditingController(text: widget.currentConfig.upiId);
     _waCtrl = TextEditingController(text: widget.currentConfig.adminWhatsApp);
@@ -51,6 +55,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
   void dispose() {
     _msgCtrl.dispose();
     _urlCtrl.dispose();
+    _versionCtrl.dispose();
     _pwdCtrl.dispose();
     _upiCtrl.dispose();
     _waCtrl.dispose();
@@ -64,6 +69,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     setState(() => _saving = true);
     try {
       final newConfig = AdminConfig(
+        isForceUpdateEnabled: _isForceUpdateEnabled,
+        targetVersion: _versionCtrl.text.trim().isEmpty ? '1.0.0' : _versionCtrl.text.trim(),
         updateMessage: _msgCtrl.text.trim(),
         updateUrl: _urlCtrl.text.trim(),
         adminPassword: _pwdCtrl.text.trim(),
@@ -780,6 +787,24 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
           const Divider(height: 32),
 
           const Text('App Update & APK Links', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.grey)),
+          const SizedBox(height: 8),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Enable Force Update Popup', style: TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: const Text('When enabled (ON), shows update popup to all users when opening app', style: TextStyle(fontSize: 12)),
+            value: _isForceUpdateEnabled,
+            onChanged: (val) => setState(() => _isForceUpdateEnabled = val),
+          ),
+          const SizedBox(height: 12),
+          TextFormField(
+            controller: _versionCtrl,
+            decoration: const InputDecoration(
+              labelText: 'Target App Version (e.g. 1.0.0 or 2.1.0)',
+              hintText: '1.0.0',
+              border: OutlineInputBorder(),
+              isDense: true,
+            ),
+          ),
           const SizedBox(height: 12),
           TextFormField(
             controller: _msgCtrl,

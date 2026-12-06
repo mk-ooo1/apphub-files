@@ -3,12 +3,15 @@ import 'package:flutter/rendering.dart';
 import 'package:intl/intl.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:money_manage_app/l10n/app_localizations.dart';
 import '../models/contact.dart';
 import '../models/ledger_transaction.dart';
 import '../services/admin_service.dart';
 import '../services/ledger_service.dart';
+import '../services/user_prefs_provider.dart';
 import '../utils/theme.dart';
 import '../utils/page_transitions.dart';
 import '../widgets/interactive_card.dart';
@@ -48,7 +51,75 @@ class _DashboardScreenState extends State<DashboardScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkAdminBroadcast();
+      _checkAppForceUpdate();
     });
+  }
+
+  void _checkAppForceUpdate() async {
+    final config = await AdminService().getConfig();
+    if (!mounted) return;
+
+    if (!config.isForceUpdateEnabled) return;
+
+    final targetVersion = config.targetVersion.trim();
+    final prefs = Provider.of<UserPrefsProvider>(context, listen: false);
+
+    if (prefs.dismissedUpdateVersion == targetVersion) return;
+
+    try {
+      final pkgInfo = await PackageInfo.fromPlatform();
+      final installedVersion = pkgInfo.version.trim();
+      if (installedVersion == targetVersion) return;
+    } catch (_) {}
+
+    final msg = config.updateMessage.trim();
+    final url = config.updateUrl.trim();
+
+    if (msg.isNotEmpty && url.isNotEmpty) {
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: const Row(
+            children: [
+              Icon(Icons.system_update, color: AppColors.primary, size: 28),
+              SizedBox(width: 8),
+              Text('App Update Available'),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(msg, style: const TextStyle(fontSize: 14, height: 1.4)),
+              const SizedBox(height: 12),
+              const Text('If you have already installed the update, tap "I Have Updated" below.', style: TextStyle(fontSize: 12, color: Colors.grey)),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                prefs.setDismissedUpdateVersion(targetVersion);
+                Navigator.pop(ctx);
+              },
+              child: const Text('I Have Updated'),
+            ),
+            FilledButton.icon(
+              style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
+              icon: const Icon(Icons.download),
+              label: const Text('Download APK'),
+              onPressed: () async {
+                final uri = Uri.parse(url);
+                if (await canLaunchUrl(uri)) {
+                  await launchUrl(uri, mode: LaunchMode.externalApplication);
+                }
+              },
+            ),
+          ],
+        ),
+      );
+    }
   }
 
   void _checkAdminBroadcast() async {

@@ -274,6 +274,97 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  void _showTextScalePicker(BuildContext context) {
+    final userPrefs = Provider.of<UserPrefsProvider>(context, listen: false);
+    final currentScale = userPrefs.textScaleFactor;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.format_size, color: AppColors.primary),
+            SizedBox(width: 8),
+            Text('Text Size Scaling'),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _buildScaleOption(ctx, userPrefs, 'Small (85%)', 0.85, currentScale),
+            _buildScaleOption(ctx, userPrefs, 'Default System (100%)', 1.0, currentScale),
+            _buildScaleOption(ctx, userPrefs, 'Large (115%)', 1.15, currentScale),
+            _buildScaleOption(ctx, userPrefs, 'Extra Large (130%)', 1.30, currentScale),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildScaleOption(BuildContext ctx, UserPrefsProvider prefs, String label, double scale, double current) {
+    final isSelected = current == scale;
+    return RadioListTile<double>(
+      title: Text(label, style: TextStyle(fontSize: 14 * scale, fontWeight: isSelected ? FontWeight.bold : FontWeight.normal)),
+      value: scale,
+      groupValue: current,
+      activeColor: AppColors.primary,
+      onChanged: (val) {
+        if (val != null) {
+          prefs.setTextScaleFactor(val);
+          Navigator.pop(ctx);
+        }
+      },
+    );
+  }
+
+  void _showLayoutModePicker(BuildContext context) {
+    final userPrefs = Provider.of<UserPrefsProvider>(context, listen: false);
+    final currentMode = userPrefs.layoutMode;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.devices, color: AppColors.primary),
+            SizedBox(width: 8),
+            Text('Layout & Device Density'),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _buildLayoutOption(ctx, userPrefs, '🔄 Auto (System Responsive)', 'auto', currentMode),
+            _buildLayoutOption(ctx, userPrefs, '📱 Mobile Compact Density', 'mobile', currentMode),
+            _buildLayoutOption(ctx, userPrefs, '💻 Desktop Spacious Density', 'desktop', currentMode),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLayoutOption(BuildContext ctx, UserPrefsProvider prefs, String label, String mode, String current) {
+    final isSelected = current == mode;
+    return RadioListTile<String>(
+      title: Text(label, style: TextStyle(fontWeight: isSelected ? FontWeight.bold : FontWeight.normal)),
+      value: mode,
+      groupValue: current,
+      activeColor: AppColors.primary,
+      onChanged: (val) {
+        if (val != null) {
+          prefs.setLayoutMode(val);
+          Navigator.pop(ctx);
+        }
+      },
+    );
+  }
+
   void _showLanguagePicker(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final localeProvider = Provider.of<LocaleProvider>(context, listen: false);
@@ -581,6 +672,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             onTap: () => _showLanguagePicker(context),
           ),
+          Consumer<UserPrefsProvider>(
+            builder: (context, userPrefs, _) {
+              final scaleText = userPrefs.textScaleFactor == 0.85
+                  ? 'Small (85%)'
+                  : (userPrefs.textScaleFactor == 1.15
+                      ? 'Large (115%)'
+                      : (userPrefs.textScaleFactor == 1.30 ? 'Extra Large (130%)' : 'Default System (100%)'));
+
+              final modeText = userPrefs.layoutMode == 'mobile'
+                  ? 'Mobile Compact Density'
+                  : (userPrefs.layoutMode == 'desktop' ? 'Desktop Spacious Density' : 'Auto (System Responsive)');
+
+              return Column(
+                children: [
+                  ListTile(
+                    leading: const Icon(Icons.format_size),
+                    title: const Text('Text Size Scaling'),
+                    subtitle: Text(scaleText),
+                    onTap: () => _showTextScalePicker(context),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.devices),
+                    title: const Text('Layout & Device Mode'),
+                    subtitle: Text(modeText),
+                    onTap: () => _showLayoutModePicker(context),
+                  ),
+                ],
+              );
+            },
+          ),
           ListTile(
             leading: const Icon(Icons.schedule),
             title: Text(l10n.timezone),
@@ -716,32 +837,61 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
 
-          const _SectionHeader(title: 'About'),
+          const _SectionHeader(title: 'About & App Version'),
           StreamBuilder<AdminConfig>(
             stream: AdminService().watchConfig(),
-            builder: (context, snapshot) {
-              if (!snapshot.hasData) return const SizedBox.shrink();
-              final config = snapshot.data!;
-              return ListTile(
-                leading: const Icon(Icons.system_update, color: AppColors.primary),
-                title: const Text('Update App', style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.primary)),
-                subtitle: Text(config.updateMessage, style: const TextStyle(fontSize: 12)),
-                onTap: () => launchUrl(
-                  Uri.parse(config.updateUrl),
-                  mode: LaunchMode.externalApplication,
-                ),
-              );
-            },
-          ),
-          FutureBuilder<PackageInfo>(
-            future: PackageInfo.fromPlatform(),
-            builder: (context, snapshot) {
-              final version = snapshot.data?.version ?? '1.0.0';
-              final build = snapshot.data?.buildNumber ?? '1';
-              return ListTile(
-                leading: const Icon(Icons.info_outline),
-                title: const Text('App Version'),
-                subtitle: Text('v$version (Build $build)'),
+            builder: (context, configSnap) {
+              final config = configSnap.data;
+              final targetVersion = config?.targetVersion ?? '1.0.0';
+
+              return FutureBuilder<PackageInfo>(
+                future: PackageInfo.fromPlatform(),
+                builder: (context, pkgSnap) {
+                  final version = pkgSnap.data?.version ?? '1.0.0';
+                  final build = pkgSnap.data?.buildNumber ?? '1';
+                  final isUpToDate = version == targetVersion;
+
+                  return Column(
+                    children: [
+                      ListTile(
+                        leading: const Icon(Icons.info_outline, color: AppColors.primary),
+                        title: const Text('Installed App Version', style: TextStyle(fontWeight: FontWeight.bold)),
+                        subtitle: Text('Version $version (Build $build)'),
+                        trailing: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: isUpToDate ? Colors.green.shade50 : Colors.amber.shade50,
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: isUpToDate ? Colors.green : Colors.amber),
+                          ),
+                          child: Text(
+                            isUpToDate ? '🟢 Up to Date' : '🟠 Update v$targetVersion',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: isUpToDate ? Colors.green.shade900 : Colors.amber.shade900,
+                            ),
+                          ),
+                        ),
+                        onTap: () {
+                          if (config != null && config.updateUrl.isNotEmpty) {
+                            launchUrl(Uri.parse(config.updateUrl), mode: LaunchMode.externalApplication);
+                          }
+                        },
+                      ),
+                      if (config != null && config.isForceUpdateEnabled && !isUpToDate)
+                        ListTile(
+                          leading: const Icon(Icons.system_update, color: Colors.amber),
+                          title: const Text('Download Latest Update', style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.primary)),
+                          subtitle: Text(config.updateMessage, style: const TextStyle(fontSize: 12)),
+                          onTap: () => launchUrl(
+                            Uri.parse(config.updateUrl),
+                            mode: LaunchMode.externalApplication,
+                          ),
+                        ),
+                    ],
+                  );
+                },
               );
             },
           ),
@@ -751,7 +901,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
             subtitle: const Text('MKDevOps'),
             onTap: _handleDevTap,
           ),
-          const SizedBox(height: 40),
+          const SizedBox(height: 24),
+          FutureBuilder<PackageInfo>(
+            future: PackageInfo.fromPlatform(),
+            builder: (context, snapshot) {
+              final version = snapshot.data?.version ?? '1.0.0';
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 24),
+                  child: Text(
+                    'Money Manage v$version\nMade with ❤️ by MKDevOps',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 11, color: Colors.grey),
+                  ),
+                ),
+              );
+            },
+          ),
         ],
       ),
     );
