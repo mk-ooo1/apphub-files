@@ -6,8 +6,7 @@ import '../models/contact.dart';
 import '../models/ledger_transaction.dart';
 import '../models/user_profile.dart';
 
-/// Central data access layer. All data is scoped under the signed-in user's
-/// uid so multiple people can use the same Firebase project safely.
+/// Central data access layer with 2-Way Shared Live Ledger Synchronization.
 class LedgerService {
   final _db = FirebaseFirestore.instance;
   final _uuid = const Uuid();
@@ -20,24 +19,12 @@ class LedgerService {
   CollectionReference<Map<String, dynamic>> get _txns =>
       _db.collection('users').doc(_uid).collection('transactions');
 
-  // ---------- User Profiles (Premium) ----------
-
-  Future<void> createUserProfile(User user) async {
-    final docRef = _db.collection('users').doc(user.uid);
-    final doc = await docRef.get();
-    if (!doc.exists || !doc.data()!.containsKey('premiumUntil')) {
-      await docRef.set({
-        'email': user.email ?? '',
-        'name': user.displayName ?? 'User',
-      }, SetOptions(merge: true));
-    } else {
-      // Just update name/email
-      await docRef.update({
-        'email': user.email ?? '',
-        'name': user.displayName ?? 'User',
-      });
-    }
+  String _getSyncedLedgerId(String uid1, String uid2) {
+    final list = [uid1, uid2]..sort();
+    return '${list[0]}_${list[1]}';
   }
+
+  // ---------- User Profile ----------
 
   Stream<UserProfile?> watchCurrentUserProfile() {
     return _db.collection('users').doc(_uid).snapshots().map((snap) {
@@ -46,12 +33,24 @@ class LedgerService {
     });
   }
 
+  Future<void> createUserProfile(User user) async {
+    final docRef = _db.collection('users').doc(user.uid);
+    final snap = await docRef.get();
+    if (!snap.exists) {
+      await docRef.set({
+        'uid': user.uid,
+        'email': user.email ?? '',
+        'name': user.displayName ?? 'User',
+        'phone': user.phoneNumber ?? '',
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    }
+  }
+
   Stream<List<UserProfile>> watchAllUserProfiles() {
     return _db.collection('users').snapshots().map((snap) {
       final List<UserProfile> profiles = [];
       for (final doc in snap.docs) {
-        // Only attempt to parse if the document has actual data fields,
-        // otherwise it's just a structural shell for subcollections.
         if (doc.exists && doc.data().isNotEmpty) {
           profiles.add(UserProfile.fromMap(doc.id, doc.data()));
         }
@@ -69,14 +68,14 @@ class LedgerService {
   Future<void> setLifetimePremium(String uid, bool isLifetime) async {
     await _db.collection('users').doc(uid).update({
       'isLifetimePremium': isLifetime,
-      'pendingRequestPlan': FieldValue.delete(), // Clear any pending requests
+      'pendingRequestPlan': FieldValue.delete(),
     });
   }
 
   Future<void> grantPremiumDays(String uid, int days) async {
     final docRef = _db.collection('users').doc(uid);
     final doc = await docRef.get();
-    
+
     DateTime currentExp = DateTime.now();
     if (doc.exists && doc.data() != null) {
       final data = doc.data()!;
@@ -85,17 +84,14 @@ class LedgerService {
         if (existingExp.isAfter(currentExp)) {
           currentExp = existingExp;
         }
-      } else if (data['isPremium'] == true) {
-        // Legacy fallback
-        currentExp = DateTime.now().add(const Duration(days: 365));
       }
     }
-    
+
     final newExp = currentExp.add(Duration(days: days));
     await docRef.update({
       'premiumUntil': Timestamp.fromDate(newExp),
-      'isPremium': FieldValue.delete(), // Clean up old field if exists
-      'pendingRequestPlan': FieldValue.delete(), // Clear request on approval
+      'isPremium': FieldValue.delete(),
+      'pendingRequestPlan': FieldValue.delete(),
     });
   }
 
@@ -157,29 +153,28 @@ class LedgerService {
 
     await _contacts.doc(id).set(newContact.toMap());
 
-    // If linked & sync enabled, also ensure a mirror contact exists on the other user's app!
+    // If linked & sync enabled, write shared synced ledger doc!
     if (newContact.linkedUid != null && newContact.enableSync) {
-      final currentUserDoc = await _db.collection('users').doc(_uid).get();
-      final currentName = currentUserDoc.data()?['name'] ?? 'User';
-      final currentPhone = (currentUserDoc.data()?['phone'] as String? ?? '').isNotEmpty
-          ? currentUserDoc.data()!['phone']
-          : (currentUserDoc.data()?['email'] ?? '');
+      try {
+        final currentUserDoc = await _db.collection('users').doc(_uid).get();
+        final currentName = currentUserDoc.data()?['name'] ?? 'User';
+        final currentPhone = (currentUserDoc.data()?['phone'] as String? ?? '').isNotEmpty
+            ? currentUserDoc.data()!['phone']
+            : (currentUserDoc.data()?['email'] ?? '');
 
-      final mirrorContactDoc = _db.collection('users').doc(newContact.linkedUid).collection('contacts').doc(_uid);
-      final mirrorContact = LedgerContact(
-        id: _uid,
-        name: currentName,
-        phone: currentPhone,
-        mode: c.mode,
-        category: 'Synced Account',
-        openingBalance: -c.openingBalance,
-        createdAt: DateTime.now(),
-        linkedUid: _uid,
-        enableSync: newContact.enableSync,
-        syncPermission: newContact.syncPermission,
-        creatorUid: newContact.creatorUid,
-      );
-      await mirrorContactDoc.set(mirrorContact.toMap(), SetOptions(merge: true));
+        final syncedId = _getSyncedLedgerId(_uid, newContact.linkedUid!);
+        await _db.collection('synced_ledgers').doc(syncedId).set({
+          'participantUids': [_uid, newContact.linkedUid],
+          'userNames': { _uid: currentName, newContact.linkedUid: c.name },
+          'userPhones': { _uid: currentPhone, newContact.linkedUid: c.phone },
+          'enableSync': c.enableSync,
+          'syncPermission': c.syncPermission,
+          'creatorUid': _uid,
+          'updatedAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+      } catch (e) {
+        debugPrint('Error writing shared synced ledger: $e');
+      }
     }
 
     return id;
@@ -188,7 +183,6 @@ class LedgerService {
   Future<void> updateContact(LedgerContact c) async {
     String? matchedUid = c.linkedUid;
 
-    // Check if phone/email matches any registered UserProfile
     if (c.phone.trim().isNotEmpty) {
       final cleanInput = c.phone.replaceAll(' ', '').replaceAll('-', '').toLowerCase();
       final usersSnap = await _db.collection('users').get();
@@ -225,7 +219,6 @@ class LedgerService {
 
     await _contacts.doc(c.id).set(updatedContact.toMap(), SetOptions(merge: true));
 
-    // If linked & sync enabled, also update/create mirror contact on target user's app!
     if (updatedContact.linkedUid != null && updatedContact.enableSync) {
       try {
         final currentUserDoc = await _db.collection('users').doc(_uid).get();
@@ -234,23 +227,18 @@ class LedgerService {
             ? currentUserDoc.data()!['phone']
             : (currentUserDoc.data()?['email'] ?? '');
 
-        final mirrorContactDoc = _db.collection('users').doc(updatedContact.linkedUid).collection('contacts').doc(_uid);
-        final mirrorContact = LedgerContact(
-          id: _uid,
-          name: currentName,
-          phone: currentPhone,
-          mode: c.mode,
-          category: 'Synced Account',
-          openingBalance: -c.openingBalance,
-          createdAt: DateTime.now(),
-          linkedUid: _uid,
-          enableSync: updatedContact.enableSync,
-          syncPermission: updatedContact.syncPermission,
-          creatorUid: updatedContact.creatorUid,
-        );
-        await mirrorContactDoc.set(mirrorContact.toMap(), SetOptions(merge: true));
+        final syncedId = _getSyncedLedgerId(_uid, updatedContact.linkedUid!);
+        await _db.collection('synced_ledgers').doc(syncedId).set({
+          'participantUids': [_uid, updatedContact.linkedUid],
+          'userNames': { _uid: currentName, updatedContact.linkedUid: c.name },
+          'userPhones': { _uid: currentPhone, updatedContact.linkedUid: c.phone },
+          'enableSync': c.enableSync,
+          'syncPermission': c.syncPermission,
+          'creatorUid': _uid,
+          'updatedAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
       } catch (e) {
-        debugPrint('Error updating 2-way mirror contact: $e');
+        debugPrint('Error updating 2-way shared ledger: $e');
       }
     }
   }
@@ -266,17 +254,75 @@ class LedgerService {
   }
 
   Stream<List<LedgerContact>> watchContacts() {
-    return _contacts.orderBy('createdAt', descending: true).snapshots().map(
-          (snap) => snap.docs.map((d) => LedgerContact.fromMap(d.id, d.data())).toList(),
-        );
+    return _contacts.orderBy('createdAt', descending: true).snapshots().asyncMap((snap) async {
+      final localContacts = snap.docs.map((d) => LedgerContact.fromMap(d.id, d.data())).toList();
+
+      try {
+        final syncedSnap = await _db
+            .collection('synced_ledgers')
+            .where('participantUids', arrayContains: _uid)
+            .get();
+
+        for (final doc in syncedSnap.docs) {
+          final data = doc.data();
+          final List participants = data['participantUids'] ?? [];
+          final String otherUid = participants.firstWhere((id) => id != _uid, orElse: () => '');
+          if (otherUid.isEmpty) continue;
+
+          final Map userNames = data['userNames'] ?? {};
+          final Map userPhones = data['userPhones'] ?? {};
+
+          final existingIdx = localContacts.indexWhere((c) => c.linkedUid == otherUid || c.id == otherUid);
+          if (existingIdx >= 0) {
+            final existing = localContacts[existingIdx];
+            localContacts[existingIdx] = LedgerContact(
+              id: existing.id,
+              name: existing.name,
+              phone: existing.phone,
+              mode: existing.mode,
+              category: existing.category,
+              openingBalance: existing.openingBalance,
+              createdAt: existing.createdAt,
+              photoUrl: existing.photoUrl,
+              linkedUid: otherUid,
+              enableSync: data['enableSync'] ?? true,
+              syncPermission: data['syncPermission'] ?? 'both',
+              creatorUid: data['creatorUid'],
+            );
+          } else {
+            // Auto-create synced contact on User B's dashboard!
+            final otherName = userNames[otherUid] ?? 'Synced Contact';
+            final otherPhone = userPhones[otherUid] ?? '';
+            localContacts.add(LedgerContact(
+              id: otherUid,
+              name: otherName,
+              phone: otherPhone,
+              mode: ContactMode.personal,
+              category: '2-Way Synced Account',
+              openingBalance: 0,
+              createdAt: DateTime.now(),
+              linkedUid: otherUid,
+              enableSync: data['enableSync'] ?? true,
+              syncPermission: data['syncPermission'] ?? 'both',
+              creatorUid: data['creatorUid'],
+            ));
+          }
+        }
+      } catch (e) {
+        debugPrint('Error fetching synced_ledgers in watchContacts: $e');
+      }
+
+      return localContacts;
+    });
   }
 
   // ---------- Transactions ----------
 
   Future<String> addTransaction(LedgerTransaction t) async {
     final contactDoc = await _contacts.doc(t.contactId).get();
+    LedgerContact? contact;
     if (contactDoc.exists && contactDoc.data() != null) {
-      final contact = LedgerContact.fromMap(contactDoc.id, contactDoc.data()!);
+      contact = LedgerContact.fromMap(contactDoc.id, contactDoc.data()!);
       if (contact.isReadOnlyFor(_uid)) {
         throw Exception('ReadOnly: Only the account owner can add entries to this account.');
       }
@@ -285,37 +331,30 @@ class LedgerService {
     final id = t.id.isNotEmpty ? t.id : _uuid.v4();
     await _txns.doc(id).set(t.toMap());
 
-    // 2-Way Live Sync: If contact is linked AND sync is enabled
+    // 2-Way Live Sync
     try {
-      if (contactDoc.exists && contactDoc.data() != null) {
-        final contact = LedgerContact.fromMap(contactDoc.id, contactDoc.data()!);
-        if (contact.isLinked && contact.enableSync) {
-          final invertedDirection = t.direction == TxnDirection.gave ? TxnDirection.got : TxnDirection.gave;
-          final mirrorTxn = LedgerTransaction(
-            id: id,
-            contactId: _uid,
-            amount: t.amount,
-            direction: invertedDirection,
-            type: t.type,
-            date: t.date,
-            note: t.note != null ? '${t.note} (Synced)' : 'Synced Entry',
-            reminderAt: t.reminderAt,
-            reminderRepeat: t.reminderRepeat,
-            isLocked: t.isLocked,
-          );
-
-          await _db
-              .collection('users')
-              .doc(contact.linkedUid)
-              .collection('contacts')
-              .doc(_uid)
-              .collection('transactions')
-              .doc(id)
-              .set(mirrorTxn.toMap());
-        }
+      final targetLinkedUid = contact?.linkedUid ?? (t.contactId != _uid ? t.contactId : null);
+      if (targetLinkedUid != null) {
+        final syncedId = _getSyncedLedgerId(_uid, targetLinkedUid);
+        await _db
+            .collection('synced_ledgers')
+            .doc(syncedId)
+            .collection('transactions')
+            .doc(id)
+            .set({
+          'id': id,
+          'senderUid': _uid,
+          'contactId': t.contactId,
+          'amount': t.amount,
+          'direction': t.direction.name,
+          'type': t.type.name,
+          'date': Timestamp.fromDate(t.date),
+          'note': t.note,
+          'isLocked': t.isLocked,
+        }, SetOptions(merge: true));
       }
     } catch (e) {
-      debugPrint('Error syncing 2-way transaction: $e');
+      debugPrint('Error writing to shared synced_ledgers transaction: $e');
     }
 
     return id;
@@ -323,8 +362,9 @@ class LedgerService {
 
   Future<void> updateTransaction(LedgerTransaction t) async {
     final contactDoc = await _contacts.doc(t.contactId).get();
+    LedgerContact? contact;
     if (contactDoc.exists && contactDoc.data() != null) {
-      final contact = LedgerContact.fromMap(contactDoc.id, contactDoc.data()!);
+      contact = LedgerContact.fromMap(contactDoc.id, contactDoc.data()!);
       if (contact.isReadOnlyFor(_uid)) {
         throw Exception('ReadOnly: Only the account owner can edit entries in this account.');
       }
@@ -333,35 +373,27 @@ class LedgerService {
     await _txns.doc(t.id).update(t.toMap());
 
     try {
-      if (contactDoc.exists && contactDoc.data() != null) {
-        final contact = LedgerContact.fromMap(contactDoc.id, contactDoc.data()!);
-        if (contact.isLinked && contact.enableSync) {
-          final invertedDirection = t.direction == TxnDirection.gave ? TxnDirection.got : TxnDirection.gave;
-          final mirrorTxn = LedgerTransaction(
-            id: t.id,
-            contactId: _uid,
-            amount: t.amount,
-            direction: invertedDirection,
-            type: t.type,
-            date: t.date,
-            note: t.note != null ? '${t.note} (Synced)' : 'Synced Entry',
-            reminderAt: t.reminderAt,
-            reminderRepeat: t.reminderRepeat,
-            isLocked: t.isLocked,
-          );
-
-          await _db
-              .collection('users')
-              .doc(contact.linkedUid)
-              .collection('contacts')
-              .doc(_uid)
-              .collection('transactions')
-              .doc(t.id)
-              .set(mirrorTxn.toMap(), SetOptions(merge: true));
-        }
+      final targetLinkedUid = contact?.linkedUid ?? (t.contactId != _uid ? t.contactId : null);
+      if (targetLinkedUid != null) {
+        final syncedId = _getSyncedLedgerId(_uid, targetLinkedUid);
+        await _db
+            .collection('synced_ledgers')
+            .doc(syncedId)
+            .collection('transactions')
+            .doc(t.id)
+            .set({
+          'id': t.id,
+          'senderUid': _uid,
+          'amount': t.amount,
+          'direction': t.direction.name,
+          'type': t.type.name,
+          'date': Timestamp.fromDate(t.date),
+          'note': t.note,
+          'isLocked': t.isLocked,
+        }, SetOptions(merge: true));
       }
     } catch (e) {
-      debugPrint('Error updating 2-way synced transaction: $e');
+      debugPrint('Error updating shared 2-way transaction: $e');
     }
   }
 
@@ -377,12 +409,11 @@ class LedgerService {
             throw Exception('ReadOnly: Only the account owner can delete entries in this account.');
           }
 
-          if (contact.isLinked && contact.enableSync) {
+          if (contact.isLinked) {
+            final syncedId = _getSyncedLedgerId(_uid, contact.linkedUid!);
             await _db
-                .collection('users')
-                .doc(contact.linkedUid)
-                .collection('contacts')
-                .doc(_uid)
+                .collection('synced_ledgers')
+                .doc(syncedId)
                 .collection('transactions')
                 .doc(id)
                 .delete();
@@ -390,7 +421,7 @@ class LedgerService {
         }
       }
     } catch (e) {
-      debugPrint('Error deleting 2-way synced transaction: $e');
+      debugPrint('Error deleting shared 2-way transaction: $e');
     }
 
     await _txns.doc(id).delete();
@@ -417,10 +448,63 @@ class LedgerService {
   }
 
   Stream<List<LedgerTransaction>> watchTransactionsForContact(String contactId) {
-    return _txns.where('contactId', isEqualTo: contactId).snapshots().map((snap) {
-      final list = snap.docs.map((d) => LedgerTransaction.fromMap(d.id, d.data())).toList();
-      list.sort((a, b) => b.date.compareTo(a.date));
-      return list;
+    return _txns.where('contactId', isEqualTo: contactId).snapshots().asyncMap((snap) async {
+      final localTxns = snap.docs.map((d) => LedgerTransaction.fromMap(d.id, d.data())).toList();
+
+      try {
+        final syncedId = _getSyncedLedgerId(_uid, contactId);
+        final sharedSnap = await _db
+            .collection('synced_ledgers')
+            .doc(syncedId)
+            .collection('transactions')
+            .get();
+
+        for (final doc in sharedSnap.docs) {
+          final data = doc.data();
+          final String txnId = doc.id;
+          final String senderUid = data['senderUid'] ?? '';
+          final double amount = (data['amount'] ?? 0.0).toDouble();
+          final String rawDir = data['direction'] ?? 'gave';
+          final String rawType = data['type'] ?? 'principal';
+
+          final isSender = senderUid == _uid;
+          final TxnDirection dir = isSender
+              ? (rawDir == 'got' ? TxnDirection.got : TxnDirection.gave)
+              : (rawDir == 'got' ? TxnDirection.gave : TxnDirection.got);
+
+          final existingIdx = localTxns.indexWhere((t) => t.id == txnId);
+          final txnDate = (data['date'] as Timestamp?)?.toDate() ?? DateTime.now();
+
+          if (existingIdx >= 0) {
+            localTxns[existingIdx] = LedgerTransaction(
+              id: txnId,
+              contactId: contactId,
+              amount: amount,
+              direction: dir,
+              type: rawType == 'interest' ? TransactionType.interest : TransactionType.principal,
+              date: txnDate,
+              note: data['note'],
+              isLocked: data['isLocked'] == true,
+            );
+          } else {
+            localTxns.add(LedgerTransaction(
+              id: txnId,
+              contactId: contactId,
+              amount: amount,
+              direction: dir,
+              type: rawType == 'interest' ? TransactionType.interest : TransactionType.principal,
+              date: txnDate,
+              note: data['note'],
+              isLocked: data['isLocked'] == true,
+            ));
+          }
+        }
+      } catch (e) {
+        debugPrint('Error fetching shared transactions: $e');
+      }
+
+      localTxns.sort((a, b) => b.date.compareTo(a.date));
+      return localTxns;
     });
   }
 
@@ -432,14 +516,12 @@ class LedgerService {
   }
 
   Stream<List<LedgerTransaction>> watchPendingReminders() {
-    // Show reminders that are either in the future OR are set to repeat
     return _txns
         .where('reminderAt', isNull: false)
         .snapshots()
         .map((snap) {
           final list = snap.docs.map((d) => LedgerTransaction.fromMap(d.id, d.data())).toList();
-          
-          // Filter client-side: keep if in future OR if it's recurring (since it's effectively always pending)
+
           final filtered = list.where((t) {
             if (t.reminderAt == null) return false;
             if (t.reminderRepeat != ReminderRepeat.none) return true;
@@ -453,80 +535,60 @@ class LedgerService {
 
   // ---------- Balance / profit-loss math ----------
 
-  /// Balance for one contact: opening balance + sum of transaction amounts.
   static double contactBalance(LedgerContact contact, List<LedgerTransaction> txns) {
     return getContactBreakdown(contact, txns).netBalance;
   }
 
-  /// Detailed breakdown of principal vs interest for a contact.
   static ContactBreakdown getContactBreakdown(LedgerContact contact, List<LedgerTransaction> txns) {
-    double principal = contact.openingBalance;
-    double interest = 0;
+    double p = contact.openingBalance;
+    double i = 0;
     double cumulativeLocked = 0;
-    final isBank = contact.mode == ContactMode.bank;
 
     for (final t in txns) {
-      if (t.isLocked) {
-        cumulativeLocked += t.amount;
+      final double amt = t.signedAmount;
+      if (t.type == TransactionType.interest) {
+        i += (t.direction == TxnDirection.got ? t.amount : -t.amount);
+      } else {
+        if (contact.mode == ContactMode.bank) {
+          p += (t.direction == TxnDirection.got ? t.amount : -t.amount);
+        } else {
+          p += amt;
+        }
       }
 
-      if (t.type == TransactionType.interest) {
-        // Interest: Got (Earned) is +, Gave (Paid) is -
-        interest += (t.direction == TxnDirection.got ? t.amount : -t.amount);
-      } else {
-        if (isBank) {
-          // Bank: Got (Deposit) is +, Gave (Withdraw) is -
-          principal += (t.direction == TxnDirection.got ? t.amount : -t.amount);
-        } else {
-          // Contact: Gave (Receivable) is +, Got (Paid back) is -
-          principal += t.signedAmount;
-        }
+      if (t.isLocked) {
+        cumulativeLocked = p + i;
       }
     }
 
     return ContactBreakdown(
-      principalBalance: principal,
-      interestTotal: interest,
+      principalBalance: p,
+      interestTotal: i,
       cumulativeLocked: cumulativeLocked,
     );
   }
 
-  /// Overall dashboard totals across all contacts.
   static DashboardTotals dashboardTotals(
     List<LedgerContact> contacts,
     Map<String, List<LedgerTransaction>> txnsByContact,
   ) {
     double toReceive = 0;
     double toPay = 0;
+
     for (final c in contacts) {
+      if (c.mode == ContactMode.bank) continue;
+
       final bal = contactBalance(c, txnsByContact[c.id] ?? []);
       if (bal > 0) {
         toReceive += bal;
-      } else {
-        toPay += -bal;
+      } else if (bal < 0) {
+        toPay += bal.abs();
       }
     }
+
     return DashboardTotals(toReceive: toReceive, toPay: toPay);
   }
 
-  /// Breakdown of net balances by category.
-  static Map<String, double> categoryBreakdown(
-    List<LedgerContact> contacts,
-    Map<String, List<LedgerTransaction>> txnsByContact,
-  ) {
-    final breakdown = <String, double>{};
-    for (final c in contacts) {
-      final cat = c.category?.trim().isNotEmpty == true 
-          ? c.category! 
-          : (c.mode == ContactMode.business ? 'Business' : 'Personal');
-      
-      final bal = contactBalance(c, txnsByContact[c.id] ?? []);
-      breakdown[cat] = (breakdown[cat] ?? 0) + bal;
-    }
-    return breakdown;
-  }
-
-  /// Breakdown of net balances by contact name.
   static Map<String, double> contactBreakdown(
     List<LedgerContact> contacts,
     Map<String, List<LedgerTransaction>> txnsByContact,
@@ -541,7 +603,6 @@ class LedgerService {
     return breakdown;
   }
 
-  /// Calculates the live total bank balance across all "Bank" mode contacts.
   static double calculateLiveBankBalance(List<LedgerContact> allContacts, Map<String, List<LedgerTransaction>> txnsByContact) {
     double total = 0;
     final banks = allContacts.where((c) => c.mode == ContactMode.bank).toList();
@@ -574,6 +635,5 @@ class DashboardTotals {
   final double toPay;
   DashboardTotals({required this.toReceive, required this.toPay});
 
-  /// Net position: positive = overall profit/receivable, negative = overall loss/payable.
   double get net => toReceive - toPay;
 }
