@@ -4,6 +4,7 @@ class UserProfile {
   final String uid;
   final String email;
   final String name;
+  final String phone;
   final DateTime? premiumUntil;
   final String? pendingRequestPlan;
   final bool isLifetimePremium;
@@ -12,6 +13,7 @@ class UserProfile {
     required this.uid,
     required this.email,
     required this.name,
+    this.phone = '',
     this.premiumUntil,
     this.pendingRequestPlan,
     this.isLifetimePremium = false,
@@ -36,6 +38,7 @@ class UserProfile {
       'uid': uid,
       'email': email,
       'name': name,
+      'phone': phone,
       'premiumUntil': premiumUntil != null ? Timestamp.fromDate(premiumUntil!) : null,
       'pendingRequestPlan': pendingRequestPlan,
       'isLifetimePremium': isLifetimePremium,
@@ -54,6 +57,7 @@ class UserProfile {
       uid: id,
       email: map['email'] ?? '',
       name: map['name'] ?? 'User',
+      phone: map['phone'] ?? '',
       premiumUntil: exp,
       pendingRequestPlan: map['pendingRequestPlan'],
       isLifetimePremium: map['isLifetimePremium'] == true,

@@ -274,6 +274,65 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  void _showEditPhoneDialog(BuildContext context, String currentPhone) {
+    final phoneCtrl = TextEditingController(text: currentPhone);
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.phone_android, color: AppColors.primary),
+            SizedBox(width: 8),
+            Text('My Phone / Mobile No'),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Save your mobile number so other Money Manage users can automatically match and 2-way live sync ledgers with you!',
+              style: TextStyle(fontSize: 12, color: Colors.black87),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: phoneCtrl,
+              autofocus: true,
+              keyboardType: TextInputType.phone,
+              decoration: const InputDecoration(
+                labelText: 'Mobile / Phone Number',
+                hintText: 'e.g. 9876543210',
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
+            onPressed: () async {
+              final newPhone = phoneCtrl.text.trim();
+              Navigator.pop(ctx);
+              await LedgerService().updateUserProfilePhone(newPhone);
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Mobile number saved to profile!')),
+                );
+              }
+            },
+            child: const Text('Save Number'),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _showDisplaySettingsSheet(BuildContext context) {
     showModalBottomSheet(
       context: context,
@@ -572,9 +631,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
             builder: (context, snapshot) {
               final profile = snapshot.data;
               final isPremium = profile?.isPremiumActive == true;
+              final userPhone = profile?.phone ?? '';
 
               return Column(
                 children: [
+                  ListTile(
+                    leading: const Icon(Icons.phone_android, color: AppColors.primary),
+                    title: const Text('My Phone / Mobile Number'),
+                    subtitle: Text(
+                      userPhone.isNotEmpty
+                          ? userPhone
+                          : 'Tap to add mobile number (Required for 2-Way Live Sync)',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: userPhone.isNotEmpty ? null : Colors.deepOrange,
+                        fontWeight: userPhone.isNotEmpty ? FontWeight.bold : FontWeight.normal,
+                      ),
+                    ),
+                    trailing: const Icon(Icons.edit, size: 18),
+                    onTap: () => _showEditPhoneDialog(context, userPhone),
+                  ),
                   ListTile(
                     leading: Icon(
                       isPremium ? Icons.workspace_premium : Icons.stars,

@@ -107,6 +107,13 @@ class LedgerService {
     });
   }
 
+  Future<void> updateUserProfilePhone(String phone) async {
+    final clean = phone.trim();
+    await _db.collection('users').doc(_uid).set({
+      'phone': clean,
+    }, SetOptions(merge: true));
+  }
+
   // ---------- Contacts ----------
 
   Future<String> addContact(LedgerContact c) async {
@@ -115,14 +122,18 @@ class LedgerService {
     // Check if phone/email matches any registered UserProfile
     String? matchedUid;
     if (c.phone.trim().isNotEmpty) {
-      final cleanPhone = c.phone.replaceAll(' ', '').replaceAll('-', '');
+      final cleanInput = c.phone.replaceAll(' ', '').replaceAll('-', '').toLowerCase();
       final usersSnap = await _db.collection('users').get();
       for (final doc in usersSnap.docs) {
         if (doc.id == _uid) continue;
         final data = doc.data();
+        final userPhone = (data['phone'] as String? ?? '').replaceAll(' ', '').replaceAll('-', '').toLowerCase();
         final userEmail = (data['email'] as String? ?? '').toLowerCase();
         final userName = (data['name'] as String? ?? '').toLowerCase();
-        if (userEmail == cleanPhone.toLowerCase() || userName == cleanPhone.toLowerCase()) {
+
+        if ((userPhone.isNotEmpty && userPhone == cleanInput) ||
+            (userEmail.isNotEmpty && userEmail == cleanInput) ||
+            (userName.isNotEmpty && userName == cleanInput)) {
           matchedUid = doc.id;
           break;
         }
@@ -150,13 +161,15 @@ class LedgerService {
     if (newContact.linkedUid != null && newContact.enableSync) {
       final currentUserDoc = await _db.collection('users').doc(_uid).get();
       final currentName = currentUserDoc.data()?['name'] ?? 'User';
-      final currentEmail = currentUserDoc.data()?['email'] ?? '';
+      final currentPhone = (currentUserDoc.data()?['phone'] as String? ?? '').isNotEmpty
+          ? currentUserDoc.data()!['phone']
+          : (currentUserDoc.data()?['email'] ?? '');
 
       final mirrorContactDoc = _db.collection('users').doc(newContact.linkedUid).collection('contacts').doc(_uid);
       final mirrorContact = LedgerContact(
         id: _uid,
         name: currentName,
-        phone: currentEmail,
+        phone: currentPhone,
         mode: c.mode,
         category: 'Synced Account',
         openingBalance: -c.openingBalance,
@@ -177,14 +190,18 @@ class LedgerService {
 
     // Check if phone/email matches any registered UserProfile
     if (c.phone.trim().isNotEmpty) {
-      final cleanPhone = c.phone.replaceAll(' ', '').replaceAll('-', '').toLowerCase();
+      final cleanInput = c.phone.replaceAll(' ', '').replaceAll('-', '').toLowerCase();
       final usersSnap = await _db.collection('users').get();
       for (final doc in usersSnap.docs) {
         if (doc.id == _uid) continue;
         final data = doc.data();
+        final userPhone = (data['phone'] as String? ?? '').replaceAll(' ', '').replaceAll('-', '').toLowerCase();
         final userEmail = (data['email'] as String? ?? '').toLowerCase();
         final userName = (data['name'] as String? ?? '').toLowerCase();
-        if (userEmail == cleanPhone || userName == cleanPhone) {
+
+        if ((userPhone.isNotEmpty && userPhone == cleanInput) ||
+            (userEmail.isNotEmpty && userEmail == cleanInput) ||
+            (userName.isNotEmpty && userName == cleanInput)) {
           matchedUid = doc.id;
           break;
         }
@@ -213,13 +230,15 @@ class LedgerService {
       try {
         final currentUserDoc = await _db.collection('users').doc(_uid).get();
         final currentName = currentUserDoc.data()?['name'] ?? 'User';
-        final currentEmail = currentUserDoc.data()?['email'] ?? '';
+        final currentPhone = (currentUserDoc.data()?['phone'] as String? ?? '').isNotEmpty
+            ? currentUserDoc.data()!['phone']
+            : (currentUserDoc.data()?['email'] ?? '');
 
         final mirrorContactDoc = _db.collection('users').doc(updatedContact.linkedUid).collection('contacts').doc(_uid);
         final mirrorContact = LedgerContact(
           id: _uid,
           name: currentName,
-          phone: currentEmail,
+          phone: currentPhone,
           mode: c.mode,
           category: 'Synced Account',
           openingBalance: -c.openingBalance,
