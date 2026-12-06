@@ -3,6 +3,7 @@ allprojects {
         google()
         mavenCentral()
         maven("https://storage.googleapis.com/download.flutter.io")
+        maven("https://dl.google.com/dl/android/maven2/")
     }
 }
 

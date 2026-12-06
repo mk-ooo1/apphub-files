@@ -23,6 +23,7 @@ pluginManagement {
         mavenCentral()
         gradlePluginPortal()
         maven("https://storage.googleapis.com/download.flutter.io")
+        maven("https://dl.google.com/dl/android/maven2/")
     }
 }
 
@@ -32,7 +33,7 @@ plugins {
     // START: FlutterFire Configuration
     id("com.google.gms.google-services") version "4.4.2" apply false
     // END: FlutterFire Configuration
-    id("org.jetbrains.kotlin.android") version "2.0.21" apply false
+    id("org.jetbrains.kotlin.android") version "2.1.0" apply false
 }
 
 include(":app")
