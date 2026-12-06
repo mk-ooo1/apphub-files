@@ -274,94 +274,103 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  void _showTextScalePicker(BuildContext context) {
-    final userPrefs = Provider.of<UserPrefsProvider>(context, listen: false);
-    final currentScale = userPrefs.textScaleFactor;
-
-    showDialog(
+  void _showDisplaySettingsSheet(BuildContext context) {
+    showModalBottomSheet(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Row(
-          children: [
-            Icon(Icons.format_size, color: AppColors.primary),
-            SizedBox(width: 8),
-            Text('Text Size Scaling'),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _buildScaleOption(ctx, userPrefs, 'Small (85%)', 0.85, currentScale),
-            _buildScaleOption(ctx, userPrefs, 'Default System (100%)', 1.0, currentScale),
-            _buildScaleOption(ctx, userPrefs, 'Large (115%)', 1.15, currentScale),
-            _buildScaleOption(ctx, userPrefs, 'Extra Large (130%)', 1.30, currentScale),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
-        ],
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => Consumer<UserPrefsProvider>(
+        builder: (ctx, prefs, _) {
+          final scale = prefs.textScaleFactor;
+          final mode = prefs.layoutMode;
+
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.shade400, borderRadius: BorderRadius.circular(2))),
+                  ),
+                  const SizedBox(height: 16),
+                  const Row(
+                    children: [
+                      Icon(Icons.display_settings, color: AppColors.primary),
+                      SizedBox(width: 8),
+                      Text('Display & Appearance Settings', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+
+                  // Text Scaling Section
+                  const Text('Font Text Scaling Size:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                  const SizedBox(height: 8),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        _buildScaleChip(prefs, 'Small', 0.85, scale),
+                        _buildScaleChip(prefs, 'Default (100%)', 1.0, scale),
+                        _buildScaleChip(prefs, 'Large', 1.15, scale),
+                        _buildScaleChip(prefs, 'Extra Large', 1.30, scale),
+                      ],
+                    ),
+                  ),
+                  const Divider(height: 28),
+
+                  // Layout Mode Section
+                  const Text('Layout & Device Mode:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                  const SizedBox(height: 8),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        _buildLayoutChip(prefs, '🔄 Auto Responsive', 'auto', mode),
+                        _buildLayoutChip(prefs, '📱 Mobile Mode', 'mobile', mode),
+                        _buildLayoutChip(prefs, '💻 Desktop Mode', 'desktop', mode),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }
 
-  Widget _buildScaleOption(BuildContext ctx, UserPrefsProvider prefs, String label, double scale, double current) {
-    final isSelected = current == scale;
-    return RadioListTile<double>(
-      title: Text(label, style: TextStyle(fontSize: 14 * scale, fontWeight: isSelected ? FontWeight.bold : FontWeight.normal)),
-      value: scale,
-      groupValue: current,
-      activeColor: AppColors.primary,
-      onChanged: (val) {
-        if (val != null) {
-          prefs.setTextScaleFactor(val);
-          Navigator.pop(ctx);
-        }
-      },
-    );
-  }
-
-  void _showLayoutModePicker(BuildContext context) {
-    final userPrefs = Provider.of<UserPrefsProvider>(context, listen: false);
-    final currentMode = userPrefs.layoutMode;
-
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Row(
-          children: [
-            Icon(Icons.devices, color: AppColors.primary),
-            SizedBox(width: 8),
-            Text('Layout & Device Density'),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _buildLayoutOption(ctx, userPrefs, '🔄 Auto (System Responsive)', 'auto', currentMode),
-            _buildLayoutOption(ctx, userPrefs, '📱 Mobile Compact Density', 'mobile', currentMode),
-            _buildLayoutOption(ctx, userPrefs, '💻 Desktop Spacious Density', 'desktop', currentMode),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
-        ],
+  Widget _buildScaleChip(UserPrefsProvider prefs, String label, double targetScale, double currentScale) {
+    final isSel = (currentScale - targetScale).abs() < 0.01;
+    return Padding(
+      padding: const EdgeInsets.only(right: 6),
+      child: ChoiceChip(
+        label: Text(label),
+        selected: isSel,
+        selectedColor: AppColors.primary.withValues(alpha: 0.15),
+        labelStyle: TextStyle(color: isSel ? AppColors.primary : Colors.grey.shade700, fontWeight: isSel ? FontWeight.bold : FontWeight.normal),
+        onSelected: (selected) {
+          if (selected) prefs.setTextScaleFactor(targetScale);
+        },
       ),
     );
   }
 
-  Widget _buildLayoutOption(BuildContext ctx, UserPrefsProvider prefs, String label, String mode, String current) {
-    final isSelected = current == mode;
-    return RadioListTile<String>(
-      title: Text(label, style: TextStyle(fontWeight: isSelected ? FontWeight.bold : FontWeight.normal)),
-      value: mode,
-      groupValue: current,
-      activeColor: AppColors.primary,
-      onChanged: (val) {
-        if (val != null) {
-          prefs.setLayoutMode(val);
-          Navigator.pop(ctx);
-        }
-      },
+  Widget _buildLayoutChip(UserPrefsProvider prefs, String label, String targetMode, String currentMode) {
+    final isSel = currentMode == targetMode;
+    return Padding(
+      padding: const EdgeInsets.only(right: 6),
+      child: ChoiceChip(
+        label: Text(label),
+        selected: isSel,
+        selectedColor: AppColors.primary.withValues(alpha: 0.15),
+        labelStyle: TextStyle(color: isSel ? AppColors.primary : Colors.grey.shade700, fontWeight: isSel ? FontWeight.bold : FontWeight.normal),
+        onSelected: (selected) {
+          if (selected) prefs.setLayoutMode(targetMode);
+        },
+      ),
     );
   }
 
@@ -674,31 +683,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           Consumer<UserPrefsProvider>(
             builder: (context, userPrefs, _) {
-              final scaleText = userPrefs.textScaleFactor == 0.85
-                  ? 'Small (85%)'
-                  : (userPrefs.textScaleFactor == 1.15
-                      ? 'Large (115%)'
-                      : (userPrefs.textScaleFactor == 1.30 ? 'Extra Large (130%)' : 'Default System (100%)'));
+              final scaleText = (userPrefs.textScaleFactor - 0.85).abs() < 0.01
+                  ? 'Small'
+                  : ((userPrefs.textScaleFactor - 1.15).abs() < 0.01
+                      ? 'Large'
+                      : ((userPrefs.textScaleFactor - 1.30).abs() < 0.01 ? 'Extra Large' : 'Default (100%)'));
 
               final modeText = userPrefs.layoutMode == 'mobile'
-                  ? 'Mobile Compact Density'
-                  : (userPrefs.layoutMode == 'desktop' ? 'Desktop Spacious Density' : 'Auto (System Responsive)');
+                  ? 'Mobile Mode'
+                  : (userPrefs.layoutMode == 'desktop' ? 'Desktop Mode' : 'Auto Responsive');
 
-              return Column(
-                children: [
-                  ListTile(
-                    leading: const Icon(Icons.format_size),
-                    title: const Text('Text Size Scaling'),
-                    subtitle: Text(scaleText),
-                    onTap: () => _showTextScalePicker(context),
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.devices),
-                    title: const Text('Layout & Device Mode'),
-                    subtitle: Text(modeText),
-                    onTap: () => _showLayoutModePicker(context),
-                  ),
-                ],
+              return ListTile(
+                leading: const Icon(Icons.display_settings),
+                title: const Text('Display & Appearance'),
+                subtitle: Text('Font Size: $scaleText • Mode: $modeText'),
+                onTap: () => _showDisplaySettingsSheet(context),
               );
             },
           ),

@@ -3,7 +3,6 @@ import 'package:flutter/rendering.dart';
 import 'package:intl/intl.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:money_manage_app/l10n/app_localizations.dart';
@@ -65,12 +64,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final prefs = Provider.of<UserPrefsProvider>(context, listen: false);
 
     if (prefs.dismissedUpdateVersion == targetVersion) return;
-
-    try {
-      final pkgInfo = await PackageInfo.fromPlatform();
-      final installedVersion = pkgInfo.version.trim();
-      if (installedVersion == targetVersion) return;
-    } catch (_) {}
 
     final msg = config.updateMessage.trim();
     final url = config.updateUrl.trim();
@@ -203,6 +196,233 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
+  void _showQuickToolsModal(BuildContext context, UserProfile? profile, AppLocalizations l10n) {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.shade400, borderRadius: BorderRadius.circular(2))),
+              const SizedBox(height: 16),
+              const Text('Business & Financial Tools', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+              const SizedBox(height: 20),
+              GridView.count(
+                shrinkWrap: true,
+                crossAxisCount: 3,
+                mainAxisSpacing: 16,
+                crossAxisSpacing: 16,
+                children: [
+                  _buildQuickToolTile(ctx, 'Purchase Lists', Icons.checklist_outlined, Colors.purple, () {
+                    Navigator.pop(ctx);
+                    if (SubscriptionGate.check(context, profile)) {
+                      Navigator.push(context, SlideFadeRoute(page: const PurchaseListsScreen()));
+                    }
+                  }),
+                  _buildQuickToolTile(ctx, 'Bank FDs', Icons.account_balance_outlined, Colors.blue, () {
+                    Navigator.pop(ctx);
+                    if (SubscriptionGate.check(context, profile)) {
+                      Navigator.push(context, SlideFadeRoute(page: const FixedDepositScreen()));
+                    }
+                  }),
+                  _buildQuickToolTile(ctx, 'Reminders', Icons.notifications_active_outlined, Colors.orange, () {
+                    Navigator.pop(ctx);
+                    Navigator.push(context, SlideFadeRoute(page: const RemindersScreen()));
+                  }),
+                  _buildQuickToolTile(ctx, 'How to Use', Icons.help_outline, Colors.teal, () {
+                    Navigator.pop(ctx);
+                    Navigator.push(context, SlideFadeRoute(page: const HelpScreen()));
+                  }),
+                  _buildQuickToolTile(ctx, 'Settings', Icons.settings_outlined, Colors.grey.shade700, () {
+                    Navigator.pop(ctx);
+                    Navigator.push(context, SlideFadeRoute(page: const SettingsScreen()));
+                  }),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildQuickToolTile(BuildContext ctx, String label, IconData icon, Color color, VoidCallback onTap) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          CircleAvatar(
+            backgroundColor: color.withValues(alpha: 0.15),
+            radius: 22,
+            child: Icon(icon, color: color, size: 22),
+          ),
+          const SizedBox(height: 6),
+          Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold), textAlign: TextAlign.center, maxLines: 1),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _buildAppBarActions(BuildContext context, UserProfile? profile, AppLocalizations l10n) {
+    final screenWidth = MediaQuery.of(context).size.width;
+    final userPrefs = Provider.of<UserPrefsProvider>(context, listen: false);
+    final isDesktopMode = userPrefs.layoutMode == 'desktop' || (userPrefs.layoutMode == 'auto' && screenWidth > 620);
+
+    if (isDesktopMode) {
+      return [
+        IconButton(
+          icon: const Icon(Icons.trending_up),
+          tooltip: 'Business Health & Daybook',
+          onPressed: () {
+            if (SubscriptionGate.check(context, profile)) {
+              Navigator.push(context, SlideFadeRoute(page: const BusinessAnalyticsScreen()));
+            }
+          },
+        ),
+        IconButton(
+          icon: const Icon(Icons.inventory_2_outlined),
+          tooltip: l10n.inventoryAndStock,
+          onPressed: () {
+            if (SubscriptionGate.check(context, profile)) {
+              Navigator.push(context, SlideFadeRoute(page: const InventoryScreen()));
+            }
+          },
+        ),
+        IconButton(
+          icon: const Icon(Icons.checklist_outlined),
+          tooltip: l10n.billsAndPurchaseLists,
+          onPressed: () {
+            if (SubscriptionGate.check(context, profile)) {
+              Navigator.push(context, SlideFadeRoute(page: const PurchaseListsScreen()));
+            }
+          },
+        ),
+        IconButton(
+          icon: const Icon(Icons.calculate_outlined),
+          tooltip: l10n.smartCalculator,
+          onPressed: () {
+            if (SubscriptionGate.check(context, profile)) {
+              CalculatorSheet.show(context);
+            }
+          },
+        ),
+        IconButton(
+          icon: const Icon(Icons.notifications_active_outlined),
+          tooltip: l10n.reminders,
+          onPressed: () => Navigator.push(context, SlideFadeRoute(page: const RemindersScreen())),
+        ),
+        IconButton(
+          icon: const Icon(Icons.account_balance_outlined),
+          tooltip: l10n.bankFdsAndInterest,
+          onPressed: () {
+            if (SubscriptionGate.check(context, profile)) {
+              Navigator.push(context, SlideFadeRoute(page: const FixedDepositScreen()));
+            }
+          },
+        ),
+        IconButton(
+          icon: const Icon(Icons.settings_outlined),
+          tooltip: l10n.settings,
+          onPressed: () => Navigator.push(context, SlideFadeRoute(page: const SettingsScreen())),
+        ),
+        _buildPopupMenu(context, l10n),
+      ];
+    } else {
+      // Mobile Mode Layout: 100% Responsive with ZERO overflow!
+      return [
+        IconButton(
+          icon: const Icon(Icons.inventory_2_outlined),
+          tooltip: l10n.inventoryAndStock,
+          onPressed: () {
+            if (SubscriptionGate.check(context, profile)) {
+              Navigator.push(context, SlideFadeRoute(page: const InventoryScreen()));
+            }
+          },
+        ),
+        IconButton(
+          icon: const Icon(Icons.trending_up),
+          tooltip: 'Business Daybook',
+          onPressed: () {
+            if (SubscriptionGate.check(context, profile)) {
+              Navigator.push(context, SlideFadeRoute(page: const BusinessAnalyticsScreen()));
+            }
+          },
+        ),
+        IconButton(
+          icon: const Icon(Icons.calculate_outlined),
+          tooltip: l10n.smartCalculator,
+          onPressed: () {
+            if (SubscriptionGate.check(context, profile)) {
+              CalculatorSheet.show(context);
+            }
+          },
+        ),
+        IconButton(
+          icon: const Icon(Icons.grid_view),
+          tooltip: 'More Business Tools',
+          onPressed: () => _showQuickToolsModal(context, profile, l10n),
+        ),
+        _buildPopupMenu(context, l10n),
+      ];
+    }
+  }
+
+  Widget _buildPopupMenu(BuildContext context, AppLocalizations l10n) {
+    return PopupMenuButton<String>(
+      icon: const Icon(Icons.more_vert),
+      onSelected: (v) async {
+        if (v == 'security') {
+          Navigator.push(
+            context,
+            SlideFadeRoute(
+              page: PinLockScreen(
+                setupMode: true,
+                onUnlocked: () => Navigator.pop(context),
+              ),
+            ),
+          );
+        } else if (v == 'clear_pin') {
+          final confirmed = await showDialog<bool>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: Text(l10n.clearPin),
+              content: Text(l10n.clearPinWarning),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.cancel)),
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: Text(l10n.delete, style: const TextStyle(color: Colors.red)),
+                ),
+              ],
+            ),
+          );
+
+          if (confirmed == true) {
+            await SecurityService().clearPin();
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text(l10n.settled)),
+              );
+            }
+          }
+        } else if (v == 'logout') {
+          await GoogleSignIn().signOut();
+          await FirebaseAuth.instance.signOut();
+        }
+      },
+      itemBuilder: (_) => const [
+        PopupMenuItem(value: 'security', child: Text('Set App PIN')),
+        PopupMenuItem(value: 'clear_pin', child: Text('Clear App PIN')),
+        PopupMenuItem(value: 'logout', child: Text('Logout')),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -218,125 +438,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             appBar: AppBar(
               title: Text(l10n.moneyManage),
               backgroundColor: AppColors.primary,
-              actions: [
-                IconButton(
-                  icon: const Icon(Icons.trending_up),
-                  tooltip: 'Business Health & Daybook',
-                  onPressed: () {
-                    if (SubscriptionGate.check(context, profile)) {
-                      Navigator.push(context, SlideFadeRoute(page: const BusinessAnalyticsScreen()));
-                    }
-                  },
-                ),
-                IconButton(
-                  icon: const Icon(Icons.checklist_outlined),
-                  tooltip: l10n.billsAndPurchaseLists,
-                  onPressed: () {
-                    if (SubscriptionGate.check(context, profile)) {
-                      Navigator.push(context, SlideFadeRoute(page: const PurchaseListsScreen()));
-                    }
-                  },
-                ),
-                IconButton(
-                  icon: const Icon(Icons.inventory_2_outlined),
-                  tooltip: l10n.inventoryAndStock,
-                  onPressed: () {
-                    if (SubscriptionGate.check(context, profile)) {
-                      Navigator.push(context, SlideFadeRoute(page: const InventoryScreen()));
-                    }
-                  },
-                ),
-                IconButton(
-                  icon: const Icon(Icons.calculate_outlined),
-                  tooltip: l10n.smartCalculator,
-                  onPressed: () {
-                    if (SubscriptionGate.check(context, profile)) {
-                      CalculatorSheet.show(context);
-                    }
-                  },
-                ),
-                IconButton(
-                  icon: const Icon(Icons.notifications_active_outlined),
-                  tooltip: l10n.reminders,
-                  onPressed: () => Navigator.push(
-                    context,
-                    SlideFadeRoute(page: const RemindersScreen()),
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.account_balance_outlined),
-                  tooltip: l10n.bankFdsAndInterest,
-                  onPressed: () {
-                    if (SubscriptionGate.check(context, profile)) {
-                      Navigator.push(context, SlideFadeRoute(page: const FixedDepositScreen()));
-                    }
-                  },
-                ),
-                IconButton(
-                  icon: const Icon(Icons.help_outline),
-                  tooltip: l10n.howToUse,
-                  onPressed: () => Navigator.push(
-                    context,
-                    SlideFadeRoute(page: const HelpScreen()),
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.settings_outlined),
-                  tooltip: l10n.settings,
-                  onPressed: () => Navigator.push(
-                    context,
-                    SlideFadeRoute(page: const SettingsScreen()),
-                  ),
-                ),
-                PopupMenuButton<String>(
-                  icon: const Icon(Icons.more_vert),
-                  onSelected: (v) async {
-                    if (v == 'security') {
-                      Navigator.push(
-                        context,
-                        SlideFadeRoute(
-                          page: PinLockScreen(
-                            setupMode: true,
-                            onUnlocked: () => Navigator.pop(context),
-                          ),
-                        ),
-                      );
-                    } else if (v == 'clear_pin') {
-                      final confirmed = await showDialog<bool>(
-                        context: context,
-                        builder: (ctx) => AlertDialog(
-                          title: Text(l10n.clearPin),
-                          content: Text(l10n.clearPinWarning),
-                          actions: [
-                            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.cancel)),
-                            TextButton(
-                              onPressed: () => Navigator.pop(ctx, true),
-                              child: Text(l10n.delete, style: const TextStyle(color: Colors.red)),
-                            ),
-                          ],
-                        ),
-                      );
-
-                      if (confirmed == true) {
-                        await SecurityService().clearPin();
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text(l10n.settled)),
-                          );
-                        }
-                      }
-                    } else if (v == 'logout') {
-                      await GoogleSignIn().signOut();
-                      await FirebaseAuth.instance.signOut();
-                    }
-                  },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(value: 'security', child: Text('Set App PIN')),
-                    PopupMenuItem(value: 'clear_pin', child: Text('Clear App PIN')),
-                    PopupMenuItem(value: 'logout', child: Text('Logout')),
-                  ],
-                ),
-              ],
+              actions: _buildAppBarActions(context, profile, l10n),
               bottom: TabBar(
                 tabs: [
                   Tab(text: l10n.contacts),
