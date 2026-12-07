@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:money_manage_app/l10n/app_localizations.dart';
 import '../models/contact.dart';
 import '../services/ledger_service.dart';
@@ -28,6 +29,11 @@ class _AddContactScreenState extends State<AddContactScreen> {
   bool _saving = false;
 
   bool get _isEditing => widget.existing != null;
+  bool get _canEditPermissions {
+    if (widget.existing == null) return true;
+    final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    return widget.existing!.isPermissionEditableBy(currentUid);
+  }
 
   final _service = LedgerService();
 
@@ -118,7 +124,7 @@ class _AddContactScreenState extends State<AddContactScreen> {
                 title: const Text('Enable 2-Way Live Sync', style: TextStyle(fontWeight: FontWeight.bold)),
                 subtitle: const Text('Mirrors Gave/Got entries live to target registered user\'s app', style: TextStyle(fontSize: 12)),
                 value: _enableSync,
-                onChanged: (val) => setState(() => _enableSync = val),
+                onChanged: _canEditPermissions ? (val) => setState(() => _enableSync = val) : null,
               ),
               if (_enableSync) ...[
                 const SizedBox(height: 6),
@@ -130,8 +136,18 @@ class _AddContactScreenState extends State<AddContactScreen> {
                     ButtonSegment(value: 'creator_only', label: Text('🔒 Owner Only Edit'), icon: Icon(Icons.lock_outline)),
                   ],
                   selected: {_syncPermission},
-                  onSelectionChanged: (set) => setState(() => _syncPermission = set.first),
+                  onSelectionChanged: _canEditPermissions
+                      ? (set) => setState(() => _syncPermission = set.first)
+                      : null,
                 ),
+                if (!_canEditPermissions)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      '🔒 Sync permissions are managed by the account owner (${widget.existing?.name})',
+                      style: const TextStyle(fontSize: 11, color: Colors.blue, fontWeight: FontWeight.bold),
+                    ),
+                  ),
               ],
             ],
             const SizedBox(height: 12),

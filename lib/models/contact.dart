@@ -14,7 +14,7 @@ class LedgerContact {
   final String? linkedUid; // Target registered user UID for 2-way live sync
   final bool enableSync; // Whether 2-way live sync is enabled
   final String syncPermission; // 'both' (both edit) or 'creator_only' (owner edit only)
-  final String? creatorUid; // UID of account owner/creator
+  final String? creatorUid; // UID of account owner/creator who created first
 
   LedgerContact({
     required this.id,
@@ -38,6 +38,12 @@ class LedgerContact {
     if (syncPermission == 'creator_only' && creatorUid != null && creatorUid != currentUid) {
       return true;
     }
+    return false;
+  }
+
+  bool isPermissionEditableBy(String currentUid) {
+    if (!isLinked) return true;
+    if (creatorUid == null || creatorUid == currentUid) return true;
     return false;
   }
 

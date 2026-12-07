@@ -229,15 +229,25 @@ class LedgerService {
             : (currentUserDoc.data()?['email'] ?? '');
 
         final syncedId = _getSyncedLedgerId(_uid, updatedContact.linkedUid!);
-        await _db.collection('synced_ledgers').doc(syncedId).set({
+        final isCreator = updatedContact.creatorUid == _uid;
+
+        final updateData = <String, dynamic>{
           'participantUids': [_uid, updatedContact.linkedUid],
-          'userNames': { _uid: currentName, updatedContact.linkedUid: c.name },
-          'userPhones': { _uid: currentPhone, updatedContact.linkedUid: c.phone },
-          'enableSync': c.enableSync,
-          'syncPermission': c.syncPermission,
-          'creatorUid': _uid,
+          'userNames.$_uid': currentName,
+          'userNames.${updatedContact.linkedUid}': c.name,
+          'userPhones.$_uid': currentPhone,
+          'userPhones.${updatedContact.linkedUid}': c.phone,
           'updatedAt': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
+        };
+
+        // Only original creator who created first can edit sync permission settings!
+        if (isCreator) {
+          updateData['enableSync'] = c.enableSync;
+          updateData['syncPermission'] = c.syncPermission;
+          updateData['creatorUid'] = _uid;
+        }
+
+        await _db.collection('synced_ledgers').doc(syncedId).set(updateData, SetOptions(merge: true));
       } catch (e) {
         debugPrint('Error updating 2-way shared ledger: $e');
       }
