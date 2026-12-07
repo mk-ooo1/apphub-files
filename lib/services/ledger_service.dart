@@ -249,6 +249,14 @@ class LedgerService {
   }
 
   Future<void> deleteContact(String contactId) async {
+    final contactDoc = await _contacts.doc(contactId).get();
+    if (contactDoc.exists && contactDoc.data() != null) {
+      final contact = LedgerContact.fromMap(contactDoc.id, contactDoc.data()!);
+      if (contact.isReadOnlyFor(_uid)) {
+        throw Exception('ReadOnly: Only the account owner can delete this account.');
+      }
+    }
+
     final batch = _db.batch();
     batch.delete(_contacts.doc(contactId));
     final txns = await _txns.where('contactId', isEqualTo: contactId).get();

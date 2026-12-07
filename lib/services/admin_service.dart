@@ -7,6 +7,7 @@ class AdminConfig {
   final String targetVersion; // e.g. "1.0.0" or "2.1.0"
   final String updateMessage;
   final String updateUrl;
+  final String adminEmail; // Configurable Admin Email
   final String adminPassword;
   final String upiId;
   final String adminWhatsApp;
@@ -21,6 +22,7 @@ class AdminConfig {
     this.targetVersion = '1.0.0',
     required this.updateMessage,
     required this.updateUrl,
+    this.adminEmail = 'bg00998835@gmail.com',
     required this.adminPassword,
     required this.upiId,
     required this.adminWhatsApp,
@@ -45,6 +47,7 @@ class AdminConfig {
       targetVersion: map['targetVersion'] ?? '1.0.0',
       updateMessage: map['updateMessage'] ?? 'New version available! Update now for best experience.',
       updateUrl: map['updateUrl'] ?? 'https://github.com/mk-ooo1/apphub-files/raw/main/money-manage/money-manage-latest.apk',
+      adminEmail: map['adminEmail'] ?? 'bg00998835@gmail.com',
       adminPassword: map['adminPassword'] ?? 'admin123',
       upiId: map['upiId'] ?? 'your_upi_id@ybl',
       adminWhatsApp: map['adminWhatsApp'] ?? '919876543210',
@@ -67,6 +70,7 @@ class AdminConfig {
       'targetVersion': targetVersion,
       'updateMessage': updateMessage,
       'updateUrl': updateUrl,
+      'adminEmail': adminEmail,
       'adminPassword': adminPassword,
       'upiId': upiId,
       'adminWhatsApp': adminWhatsApp,
@@ -97,6 +101,7 @@ class AdminService {
           targetVersion: '1.0.0',
           updateMessage: 'New version available! Update now for best experience.',
           updateUrl: 'https://github.com/mk-ooo1/apphub-files/raw/main/money-manage/money-manage-latest.apk',
+          adminEmail: 'bg00998835@gmail.com',
           adminPassword: 'admin123',
           upiId: 'your_upi_id@ybl',
           adminWhatsApp: '919876543210',
@@ -119,6 +124,7 @@ class AdminService {
           targetVersion: '1.0.0',
           updateMessage: 'New version available! Update now for best experience.',
           updateUrl: 'https://github.com/mk-ooo1/apphub-files/raw/main/money-manage/money-manage-latest.apk',
+          adminEmail: 'bg00998835@gmail.com',
           adminPassword: 'admin123',
           upiId: 'your_upi_id@ybl',
           adminWhatsApp: '919876543210',
@@ -136,6 +142,7 @@ class AdminService {
         targetVersion: '1.0.0',
         updateMessage: 'New version available! Update now for best experience.',
         updateUrl: 'https://github.com/mk-ooo1/apphub-files/raw/main/money-manage/money-manage-latest.apk',
+        adminEmail: 'bg00998835@gmail.com',
         adminPassword: 'admin123',
         upiId: 'your_upi_id@ybl',
         adminWhatsApp: '919876543210',

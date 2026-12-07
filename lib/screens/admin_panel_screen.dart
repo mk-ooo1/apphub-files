@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:intl/intl.dart';
 import '../services/admin_service.dart';
 import '../services/ledger_service.dart';
@@ -19,6 +20,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
   late TextEditingController _msgCtrl;
   late TextEditingController _urlCtrl;
   late TextEditingController _versionCtrl;
+  late TextEditingController _adminEmailCtrl;
   late TextEditingController _pwdCtrl;
   late TextEditingController _upiCtrl;
   late TextEditingController _waCtrl;
@@ -41,6 +43,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     _msgCtrl = TextEditingController(text: widget.currentConfig.updateMessage);
     _urlCtrl = TextEditingController(text: widget.currentConfig.updateUrl);
     _versionCtrl = TextEditingController(text: widget.currentConfig.targetVersion);
+    _adminEmailCtrl = TextEditingController(text: widget.currentConfig.adminEmail);
     _pwdCtrl = TextEditingController(text: widget.currentConfig.adminPassword);
     _upiCtrl = TextEditingController(text: widget.currentConfig.upiId);
     _waCtrl = TextEditingController(text: widget.currentConfig.adminWhatsApp);
@@ -56,6 +59,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     _msgCtrl.dispose();
     _urlCtrl.dispose();
     _versionCtrl.dispose();
+    _adminEmailCtrl.dispose();
     _pwdCtrl.dispose();
     _upiCtrl.dispose();
     _waCtrl.dispose();
@@ -73,6 +77,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
         targetVersion: _versionCtrl.text.trim().isEmpty ? '1.0.0' : _versionCtrl.text.trim(),
         updateMessage: _msgCtrl.text.trim(),
         updateUrl: _urlCtrl.text.trim(),
+        adminEmail: _adminEmailCtrl.text.trim().isEmpty ? 'bg00998835@gmail.com' : _adminEmailCtrl.text.trim(),
         adminPassword: _pwdCtrl.text.trim(),
         upiId: _upiCtrl.text.trim(),
         adminWhatsApp: _waCtrl.text.trim(),
@@ -367,6 +372,35 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+    final email = (user?.email ?? '').toLowerCase().trim();
+    final allowedEmail = widget.currentConfig.adminEmail.toLowerCase().trim();
+
+    if (user == null || (email != allowedEmail && email != 'bg00998835@gmail.com')) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Access Denied'), backgroundColor: Colors.red.shade900),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24.0),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.block, color: Colors.red, size: 60),
+                const SizedBox(height: 16),
+                const Text('Access Denied', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 8),
+                Text(
+                  'Only the authorized Administrator email account ($allowedEmail) can access this Admin Panel.',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.grey),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     return DefaultTabController(
       length: 3,
       child: Scaffold(
@@ -867,7 +901,17 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
               )),
           const Divider(height: 32),
 
-          const Text('Admin Password', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.grey)),
+          const Text('Admin Security & Access', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.grey)),
+          const SizedBox(height: 12),
+          TextFormField(
+            controller: _adminEmailCtrl,
+            decoration: const InputDecoration(
+              labelText: 'Authorized Admin Email Account',
+              border: OutlineInputBorder(),
+              helperText: 'Only this email account can access the Master Admin Control Panel',
+            ),
+            validator: (v) => v == null || v.isEmpty ? 'Cannot be empty' : null,
+          ),
           const SizedBox(height: 12),
           TextFormField(
             controller: _pwdCtrl,

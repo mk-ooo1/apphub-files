@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:intl/intl.dart';
@@ -43,6 +42,13 @@ class _ContactDetailScreenState extends State<ContactDetailScreen> {
   }
 
   Future<void> _deleteTxn(String id) async {
+    final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    if (widget.contact.isReadOnlyFor(currentUid)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('🔒 Read-Only: Only the account owner (${widget.contact.name}) can delete entries.')),
+      );
+      return;
+    }
     await _service.deleteTransaction(id);
   }
 

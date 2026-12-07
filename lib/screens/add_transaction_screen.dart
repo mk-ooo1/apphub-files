@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:intl/intl.dart';
 import '../l10n/app_localizations.dart';
 import '../models/contact.dart';
@@ -36,7 +37,8 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   bool _saving = false;
 
   bool get _isEditing => widget.existing != null;
-  bool get _canEdit => !_isLocked || !_isEditing;
+  bool get _isReadOnly => widget.contact.isReadOnlyFor(FirebaseAuth.instance.currentUser?.uid ?? '');
+  bool get _canEditFinancials => !_isReadOnly && (!_isLocked || !_isEditing);
 
   final _service = LedgerService();
 
@@ -190,8 +192,8 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
           children: [
             TextFormField(
               controller: _amountCtrl,
-              autofocus: true,
-              enabled: _canEdit,
+              autofocus: !_isReadOnly,
+              enabled: _canEditFinancials,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               style: TextStyle(fontSize: 28, color: color, fontWeight: FontWeight.bold),
               decoration: InputDecoration(
@@ -201,7 +203,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                 suffixIcon: IconButton(
                   icon: const Icon(Icons.calculate_outlined, color: AppColors.primary),
                   tooltip: 'Smart Calculator',
-                  onPressed: _canEdit
+                  onPressed: _canEditFinancials
                       ? () {
                           final currentVal = double.tryParse(_amountCtrl.text);
                           CalculatorSheet.show(
@@ -233,14 +235,14 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                   ButtonSegment(value: TransactionType.interest, label: Text(l10n.interest)),
                 ],
                 selected: {_type},
-                onSelectionChanged: _canEdit ? (s) => setState(() => _type = s.first) : null,
+                onSelectionChanged: _canEditFinancials ? (s) => setState(() => _type = s.first) : null,
               ),
               const SizedBox(height: 16),
             ],
             TextFormField(
               controller: _noteCtrl,
               maxLines: 3,
-              enabled: _canEdit,
+              enabled: _canEditFinancials,
               decoration: InputDecoration(
                 labelText: '${l10n.note} (${l10n.none})',
                 hintText: 'e.g. Advance for order, rent, loan...',
@@ -249,13 +251,13 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
             ),
             const SizedBox(height: 16),
             ListTile(
-              enabled: _canEdit,
+              enabled: _canEditFinancials,
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(8), side: BorderSide(color: Colors.grey.shade300)),
               leading: const Icon(Icons.calendar_today),
               title: Text(l10n.date),
               subtitle: Text(DateFormat('d MMM yyyy').format(_date)),
-              onTap: _canEdit ? _pickDate : null,
+              onTap: _canEditFinancials ? _pickDate : null,
             ),
             const SizedBox(height: 10),
             SwitchListTile(
@@ -269,7 +271,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
             Text(l10n.reminder, style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.grey)),
             const SizedBox(height: 8),
             ListTile(
-              enabled: _canEdit,
+              enabled: true,
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(8), side: BorderSide(color: Colors.grey.shade300)),
               leading: Icon(Icons.alarm, color: _reminder != null ? AppColors.primary : null),
@@ -277,7 +279,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
               subtitle: Text(_reminder == null
                   ? l10n.noReminders
                   : DateFormat('d MMM yyyy, h:mm a').format(_reminder!)),
-              trailing: (_reminder != null && _canEdit)
+              trailing: (_reminder != null)
                   ? IconButton(
                       icon: const Icon(Icons.close),
                       onPressed: () => setState(() {
@@ -286,7 +288,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                       }),
                     )
                   : null,
-              onTap: _canEdit ? _pickReminder : null,
+              onTap: _pickReminder,
             ),
             if (_reminder != null) ...[
               const SizedBox(height: 10),
@@ -303,7 +305,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                     child: Text(r == ReminderRepeat.daily ? l10n.daily : r == ReminderRepeat.weekly ? l10n.weekly : r == ReminderRepeat.monthly ? l10n.monthly : l10n.none),
                   );
                 }).toList(),
-                onChanged: _canEdit ? (v) => setState(() => _repeat = v ?? ReminderRepeat.none) : null,
+                onChanged: (v) => setState(() => _repeat = v ?? ReminderRepeat.none),
               ),
             ],
             const SizedBox(height: 32),

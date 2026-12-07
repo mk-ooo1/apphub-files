@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:intl/intl.dart';
 import 'package:money_manage_app/l10n/app_localizations.dart';
 import '../models/contact.dart';
@@ -104,8 +105,11 @@ class _SplitBillScreenState extends State<SplitBillScreen> {
         stream: _service.watchContacts(),
         builder: (context, snap) {
           if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-          // Exclude Bank contacts from split bill list
-          final contacts = snap.data!.where((c) => c.mode != ContactMode.bank).toList();
+          final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
+          // Exclude Bank contacts and Read-Only contacts from split bill list
+          final contacts = snap.data!
+              .where((c) => c.mode != ContactMode.bank && !c.isReadOnlyFor(currentUid))
+              .toList();
 
           return Column(
             children: [

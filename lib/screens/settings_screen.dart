@@ -35,6 +35,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
   int _devTapCount = 0;
 
   void _handleDevTap() async {
+    final config = await AdminService().getConfig();
+    if (!mounted) return;
+
+    final currentUser = FirebaseAuth.instance.currentUser;
+    final userEmail = (currentUser?.email ?? '').toLowerCase().trim();
+    final allowedEmail = config.adminEmail.toLowerCase().trim();
+
+    if (currentUser == null || (userEmail != allowedEmail && userEmail != 'bg00998835@gmail.com')) {
+      _devTapCount = 0;
+      ScaffoldMessenger.of(context).clearSnackBars();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Access Denied: Only Administrator account ($allowedEmail) can access Admin Panel.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
     _devTapCount++;
     
     if (_devTapCount < 7) {
@@ -51,14 +70,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       return;
     }
 
-    // Reach 7 taps
     _devTapCount = 0; // Reset
     ScaffoldMessenger.of(context).clearSnackBars();
-    
-    // Fetch the actual admin config
-    final config = await AdminService().getConfig();
-
-    if (!mounted) return;
 
     // Show password prompt
     final pwdCtrl = TextEditingController();
