@@ -20,11 +20,6 @@ class LedgerService {
   CollectionReference<Map<String, dynamic>> get _txns =>
       _db.collection('users').doc(_uid).collection('transactions');
 
-  String _getSyncedLedgerId(String uid1, String uid2) {
-    final list = [uid1, uid2]..sort();
-    return '${list[0]}_${list[1]}';
-  }
-
   // ---------- User Profile ----------
 
   Stream<UserProfile?> watchCurrentUserProfile() {
@@ -154,7 +149,7 @@ class LedgerService {
 
     await _contacts.doc(id).set(newContact.toMap());
 
-    // If linked & sync enabled, write shared synced ledger doc!
+    // If linked & sync enabled, write unique shared synced ledger doc!
     if (newContact.linkedUid != null && newContact.enableSync) {
       try {
         final currentUserDoc = await _db.collection('users').doc(_uid).get();
@@ -163,8 +158,8 @@ class LedgerService {
             ? currentUserDoc.data()!['phone']
             : (currentUserDoc.data()?['email'] ?? '');
 
-        final syncedId = _getSyncedLedgerId(_uid, newContact.linkedUid!);
-        await _db.collection('synced_ledgers').doc(syncedId).set({
+        await _db.collection('synced_ledgers').doc(id).set({
+          'syncedId': id,
           'participantUids': [_uid, newContact.linkedUid],
           'userNames': { _uid: currentName, newContact.linkedUid: c.name },
           'userPhones': { _uid: currentPhone, newContact.linkedUid: c.phone },
@@ -228,10 +223,10 @@ class LedgerService {
             ? currentUserDoc.data()!['phone']
             : (currentUserDoc.data()?['email'] ?? '');
 
-        final syncedId = _getSyncedLedgerId(_uid, updatedContact.linkedUid!);
         final isCreator = updatedContact.creatorUid == _uid;
 
         final updateData = <String, dynamic>{
+          'syncedId': c.id,
           'participantUids': [_uid, updatedContact.linkedUid],
           'userNames.$_uid': currentName,
           'userNames.${updatedContact.linkedUid}': c.name,
@@ -240,14 +235,13 @@ class LedgerService {
           'updatedAt': FieldValue.serverTimestamp(),
         };
 
-        // Only original creator who created first can edit sync permission settings!
         if (isCreator) {
           updateData['enableSync'] = c.enableSync;
           updateData['syncPermission'] = c.syncPermission;
           updateData['creatorUid'] = _uid;
         }
 
-        await _db.collection('synced_ledgers').doc(syncedId).set(updateData, SetOptions(merge: true));
+        await _db.collection('synced_ledgers').doc(c.id).set(updateData, SetOptions(merge: true));
       } catch (e) {
         debugPrint('Error updating 2-way shared ledger: $e');
       }
@@ -261,6 +255,12 @@ class LedgerService {
     for (final doc in txns.docs) {
       batch.delete(doc.reference);
     }
+
+    // Also delete shared synced_ledgers document if exists
+    try {
+      batch.delete(_db.collection('synced_ledgers').doc(contactId));
+    } catch (_) {}
+
     await batch.commit();
   }
 
@@ -280,6 +280,7 @@ class LedgerService {
 
       for (final doc in lastSynced) {
         final data = doc.data();
+        final String syncedId = doc.id;
         final List participants = data['participantUids'] ?? [];
         final String otherUid = participants.firstWhere((id) => id != _uid, orElse: () => '');
         if (otherUid.isEmpty) continue;
@@ -288,7 +289,7 @@ class LedgerService {
         final Map userPhones = data['userPhones'] ?? {};
 
         final existingKey = combinedMap.keys.firstWhere(
-          (k) => combinedMap[k]!.linkedUid == otherUid || k == otherUid,
+          (k) => k == syncedId || combinedMap[k]!.id == syncedId,
           orElse: () => '',
         );
 
@@ -309,16 +310,17 @@ class LedgerService {
             creatorUid: data['creatorUid'],
           );
         } else {
-          final otherName = userNames[otherUid] ?? 'Synced Contact';
+          // Auto-display unique synced contact on User B's dashboard!
+          final otherName = userNames[_uid] ?? userNames[otherUid] ?? 'Synced Contact';
           final otherPhone = userPhones[otherUid] ?? '';
-          combinedMap[otherUid] = LedgerContact(
-            id: otherUid,
+          combinedMap[syncedId] = LedgerContact(
+            id: syncedId,
             name: otherName,
             phone: otherPhone,
             mode: ContactMode.personal,
             category: '2-Way Synced Account',
             openingBalance: 0,
-            createdAt: DateTime.now(),
+            createdAt: (data['updatedAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
             linkedUid: otherUid,
             enableSync: data['enableSync'] ?? true,
             syncPermission: data['syncPermission'] ?? 'both',
@@ -379,28 +381,23 @@ class LedgerService {
 
     // 2-Way Live Sync
     try {
-      final targetLinkedUid = contact?.linkedUid ?? (t.contactId != _uid ? t.contactId : null);
-      if (targetLinkedUid != null) {
-        final syncedId = _getSyncedLedgerId(_uid, targetLinkedUid);
-
-        // Write to shared root synced_ledgers collection
-        await _db
-            .collection('synced_ledgers')
-            .doc(syncedId)
-            .collection('transactions')
-            .doc(id)
-            .set({
-          'id': id,
-          'senderUid': _uid,
-          'contactId': t.contactId,
-          'amount': t.amount,
-          'direction': t.direction.name,
-          'type': t.type.name,
-          'date': Timestamp.fromDate(t.date),
-          'note': t.note,
-          'isLocked': t.isLocked,
-        }, SetOptions(merge: true));
-      }
+      final syncedId = t.contactId;
+      await _db
+          .collection('synced_ledgers')
+          .doc(syncedId)
+          .collection('transactions')
+          .doc(id)
+          .set({
+        'id': id,
+        'senderUid': _uid,
+        'contactId': t.contactId,
+        'amount': t.amount,
+        'direction': t.direction.name,
+        'type': t.type.name,
+        'date': Timestamp.fromDate(t.date),
+        'note': t.note,
+        'isLocked': t.isLocked,
+      }, SetOptions(merge: true));
     } catch (e) {
       debugPrint('Error writing to shared synced_ledgers transaction: $e');
     }
@@ -421,25 +418,22 @@ class LedgerService {
     await _txns.doc(t.id).update(t.toMap());
 
     try {
-      final targetLinkedUid = contact?.linkedUid ?? (t.contactId != _uid ? t.contactId : null);
-      if (targetLinkedUid != null) {
-        final syncedId = _getSyncedLedgerId(_uid, targetLinkedUid);
-        await _db
-            .collection('synced_ledgers')
-            .doc(syncedId)
-            .collection('transactions')
-            .doc(t.id)
-            .set({
-          'id': t.id,
-          'senderUid': _uid,
-          'amount': t.amount,
-          'direction': t.direction.name,
-          'type': t.type.name,
-          'date': Timestamp.fromDate(t.date),
-          'note': t.note,
-          'isLocked': t.isLocked,
-        }, SetOptions(merge: true));
-      }
+      final syncedId = t.contactId;
+      await _db
+          .collection('synced_ledgers')
+          .doc(syncedId)
+          .collection('transactions')
+          .doc(t.id)
+          .set({
+        'id': t.id,
+        'senderUid': _uid,
+        'amount': t.amount,
+        'direction': t.direction.name,
+        'type': t.type.name,
+        'date': Timestamp.fromDate(t.date),
+        'note': t.note,
+        'isLocked': t.isLocked,
+      }, SetOptions(merge: true));
     } catch (e) {
       debugPrint('Error updating shared 2-way transaction: $e');
     }
@@ -457,15 +451,13 @@ class LedgerService {
             throw Exception('ReadOnly: Only the account owner can delete entries in this account.');
           }
 
-          if (contact.isLinked) {
-            final syncedId = _getSyncedLedgerId(_uid, contact.linkedUid!);
-            await _db
-                .collection('synced_ledgers')
-                .doc(syncedId)
-                .collection('transactions')
-                .doc(id)
-                .delete();
-          }
+          final syncedId = txn.contactId;
+          await _db
+              .collection('synced_ledgers')
+              .doc(syncedId)
+              .collection('transactions')
+              .doc(id)
+              .delete();
         }
       }
     } catch (e) {
@@ -502,7 +494,7 @@ class LedgerService {
     List<LedgerTransaction> lastLocal = [];
     List<QueryDocumentSnapshot<Map<String, dynamic>>> lastShared = [];
 
-    final syncedId = _getSyncedLedgerId(_uid, contactId);
+    final syncedId = contactId;
 
     void emitCombined() {
       final Map<String, LedgerTransaction> combined = {};
