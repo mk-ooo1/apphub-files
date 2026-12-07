@@ -256,10 +256,20 @@ class LedgerService {
       batch.delete(doc.reference);
     }
 
-    // Also delete shared synced_ledgers document if exists
+    // Delete shared synced_ledgers document & all its shared subcollection transactions!
     try {
-      batch.delete(_db.collection('synced_ledgers').doc(contactId));
-    } catch (_) {}
+      final syncedDocRef = _db.collection('synced_ledgers').doc(contactId);
+      final syncedSnap = await syncedDocRef.get();
+      if (syncedSnap.exists) {
+        final sharedTxns = await syncedDocRef.collection('transactions').get();
+        for (final doc in sharedTxns.docs) {
+          batch.delete(doc.reference);
+        }
+        batch.delete(syncedDocRef);
+      }
+    } catch (e) {
+      debugPrint('Error deleting shared synced_ledger on contact delete: $e');
+    }
 
     await batch.commit();
   }

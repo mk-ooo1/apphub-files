@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:intl/intl.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:provider/provider.dart';
@@ -54,6 +55,26 @@ class _DashboardScreenState extends State<DashboardScreen> {
     });
   }
 
+  bool _isVersionUpToDate(String installedStr, String targetStr) {
+    if (installedStr.trim().isEmpty || targetStr.trim().isEmpty) return true;
+    if (installedStr.trim() == targetStr.trim()) return true;
+
+    try {
+      final installedParts = installedStr.trim().split('+')[0].split('.').map((e) => int.tryParse(e) ?? 0).toList();
+      final targetParts = targetStr.trim().split('+')[0].split('.').map((e) => int.tryParse(e) ?? 0).toList();
+
+      for (int i = 0; i < 3; i++) {
+        final inst = i < installedParts.length ? installedParts[i] : 0;
+        final targ = i < targetParts.length ? targetParts[i] : 0;
+        if (inst > targ) return true;
+        if (inst < targ) return false;
+      }
+      return true;
+    } catch (_) {
+      return installedStr.trim() == targetStr.trim();
+    }
+  }
+
   void _checkAppForceUpdate() async {
     final config = await AdminService().getConfig();
     if (!mounted) return;
@@ -64,6 +85,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final prefs = Provider.of<UserPrefsProvider>(context, listen: false);
 
     if (prefs.dismissedUpdateVersion == targetVersion) return;
+
+    try {
+      final pkgInfo = await PackageInfo.fromPlatform();
+      final installedVersion = pkgInfo.version.trim();
+      if (_isVersionUpToDate(installedVersion, targetVersion)) return;
+    } catch (_) {}
 
     final msg = config.updateMessage.trim();
     final url = config.updateUrl.trim();
@@ -1328,14 +1355,64 @@ class _ContactTile extends StatelessWidget {
       child: Card(
         margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
         child: ListTile(
-          leading: CircleAvatar(
-            backgroundColor: AppColors.primary.withValues(alpha: 0.15),
-            child: Text(
-              contact.name.isNotEmpty ? contact.name[0].toUpperCase() : '?',
-              style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold),
-            ),
+          leading: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              CircleAvatar(
+                backgroundColor: AppColors.primary.withValues(alpha: 0.15),
+                child: Text(
+                  contact.name.isNotEmpty ? contact.name[0].toUpperCase() : '?',
+                  style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold),
+                ),
+              ),
+              if (contact.isLinked)
+                Positioned(
+                  right: -2,
+                  bottom: -2,
+                  child: Container(
+                    padding: const EdgeInsets.all(2),
+                    decoration: const BoxDecoration(
+                      color: Colors.blue,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.sync, color: Colors.white, size: 10),
+                  ),
+                ),
+            ],
           ),
-          title: Text(contact.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+          title: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  contact.name,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (contact.isLinked) ...[
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: Colors.blue.shade50,
+                    borderRadius: BorderRadius.circular(4),
+                    border: Border.all(color: Colors.blue.shade200),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.sync, size: 10, color: Colors.blue),
+                      SizedBox(width: 3),
+                      Text(
+                        '2-WAY SYNC',
+                        style: TextStyle(fontSize: 9, color: Colors.blue, fontWeight: FontWeight.bold),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
           subtitle: Text(
             isBank ? l10n.bank : (contact.mode == ContactMode.business ? (contact.category ?? l10n.business) : l10n.personal),
           ),

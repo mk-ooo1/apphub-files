@@ -333,6 +333,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  bool _isVersionUpToDate(String installedStr, String targetStr) {
+    if (installedStr.trim().isEmpty || targetStr.trim().isEmpty) return true;
+    if (installedStr.trim() == targetStr.trim()) return true;
+
+    try {
+      final installedParts = installedStr.trim().split('+')[0].split('.').map((e) => int.tryParse(e) ?? 0).toList();
+      final targetParts = targetStr.trim().split('+')[0].split('.').map((e) => int.tryParse(e) ?? 0).toList();
+
+      for (int i = 0; i < 3; i++) {
+        final inst = i < installedParts.length ? installedParts[i] : 0;
+        final targ = i < targetParts.length ? targetParts[i] : 0;
+        if (inst > targ) return true;
+        if (inst < targ) return false;
+      }
+      return true;
+    } catch (_) {
+      return installedStr.trim() == targetStr.trim();
+    }
+  }
+
   void _showDisplaySettingsSheet(BuildContext context) {
     showModalBottomSheet(
       context: context,
@@ -924,7 +944,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 builder: (context, pkgSnap) {
                   final version = pkgSnap.data?.version ?? '1.0.0';
                   final build = pkgSnap.data?.buildNumber ?? '1';
-                  final isUpToDate = version == targetVersion;
+                  final isUpToDate = _isVersionUpToDate(version, targetVersion);
 
                   return Column(
                     children: [
