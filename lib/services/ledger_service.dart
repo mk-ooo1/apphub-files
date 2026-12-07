@@ -249,11 +249,17 @@ class LedgerService {
   }
 
   Future<void> deleteContact(String contactId) async {
-    final contactDoc = await _contacts.doc(contactId).get();
-    if (contactDoc.exists && contactDoc.data() != null) {
-      final contact = LedgerContact.fromMap(contactDoc.id, contactDoc.data()!);
-      if (contact.isReadOnlyFor(_uid)) {
-        throw Exception('ReadOnly: Only the account owner can delete this account.');
+    final syncedDocRef = _db.collection('synced_ledgers').doc(contactId);
+    final syncedSnap = await syncedDocRef.get();
+
+    if (syncedSnap.exists && syncedSnap.data() != null) {
+      final data = syncedSnap.data()!;
+      final String creatorUid = data['creatorUid'] ?? '';
+      final String syncPerm = data['syncPermission'] ?? 'both';
+      final bool enableSync = data['enableSync'] ?? true;
+
+      if (enableSync && syncPerm == 'creator_only' && creatorUid.isNotEmpty && creatorUid != _uid) {
+        throw Exception('ReadOnly: Only the account owner can delete this 2-way synced account.');
       }
     }
 
@@ -266,8 +272,6 @@ class LedgerService {
 
     // Delete shared synced_ledgers document & all its shared subcollection transactions!
     try {
-      final syncedDocRef = _db.collection('synced_ledgers').doc(contactId);
-      final syncedSnap = await syncedDocRef.get();
       if (syncedSnap.exists) {
         final sharedTxns = await syncedDocRef.collection('transactions').get();
         for (final doc in sharedTxns.docs) {

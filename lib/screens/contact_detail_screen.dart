@@ -294,29 +294,38 @@ class _ContactDetailScreenState extends State<ContactDetailScreen> {
                     MaterialPageRoute(builder: (_) => AddContactScreen(existing: widget.contact)),
                   ),
                 ),
-                IconButton(
-                  icon: const Icon(Icons.delete_outline),
-                  tooltip: l10n.delete,
-                  onPressed: () async {
-                    final confirmed = await showDialog<bool>(
-                      context: context,
-                      builder: (ctx) => AlertDialog(
-                        title: Text(l10n.deleteContact),
-                        content: Text(l10n.deleteContactWarning(widget.contact.name)),
-                        actions: [
-                          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(l10n.cancel)),
-                          TextButton(
-                              onPressed: () => Navigator.pop(context, true),
-                              child: Text(l10n.delete, style: const TextStyle(color: Colors.red))),
-                        ],
-                      ),
-                    );
-                    if (confirmed == true) {
-                      await _service.deleteContact(widget.contact.id);
-                      if (context.mounted) Navigator.pop(context);
-                    }
-                  },
-                ),
+                if (!widget.contact.isReadOnlyFor(FirebaseAuth.instance.currentUser?.uid ?? ''))
+                  IconButton(
+                    icon: const Icon(Icons.delete_outline),
+                    tooltip: l10n.delete,
+                    onPressed: () async {
+                      final confirmed = await showDialog<bool>(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          title: Text(l10n.deleteContact),
+                          content: Text(l10n.deleteContactWarning(widget.contact.name)),
+                          actions: [
+                            TextButton(onPressed: () => Navigator.pop(context, false), child: Text(l10n.cancel)),
+                            TextButton(
+                                onPressed: () => Navigator.pop(context, true),
+                                child: Text(l10n.delete, style: const TextStyle(color: Colors.red))),
+                          ],
+                        ),
+                      );
+                      if (confirmed == true) {
+                        try {
+                          await _service.deleteContact(widget.contact.id);
+                          if (context.mounted) Navigator.pop(context);
+                        } catch (e) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(e.toString().replaceAll('Exception: ', ''))),
+                            );
+                          }
+                        }
+                      }
+                    },
+                  ),
               ],
             ),
             body: content(txns),
@@ -370,29 +379,38 @@ class _ContactDetailScreenState extends State<ContactDetailScreen> {
                     MaterialPageRoute(builder: (_) => AddContactScreen(existing: widget.contact)),
                   ),
                 ),
-                IconButton(
-                  icon: const Icon(Icons.delete_outline),
-                  tooltip: l10n.delete,
-                  onPressed: () async {
-                    final confirmed = await showDialog<bool>(
-                      context: context,
-                      builder: (ctx) => AlertDialog(
-                        title: Text(l10n.deleteContact),
-                        content: Text(l10n.deleteContactWarning(widget.contact.name)),
-                        actions: [
-                          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(l10n.cancel)),
-                          TextButton(
-                              onPressed: () => Navigator.pop(context, true),
-                              child: Text(l10n.delete, style: const TextStyle(color: Colors.red))),
-                        ],
-                      ),
-                    );
-                    if (confirmed == true) {
-                      await _service.deleteContact(widget.contact.id);
-                      if (context.mounted) Navigator.pop(context);
-                    }
-                  },
-                ),
+                if (!widget.contact.isReadOnlyFor(FirebaseAuth.instance.currentUser?.uid ?? ''))
+                  IconButton(
+                    icon: const Icon(Icons.delete_outline),
+                    tooltip: l10n.delete,
+                    onPressed: () async {
+                      final confirmed = await showDialog<bool>(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          title: Text(l10n.deleteContact),
+                          content: Text(l10n.deleteContactWarning(widget.contact.name)),
+                          actions: [
+                            TextButton(onPressed: () => Navigator.pop(context, false), child: Text(l10n.cancel)),
+                            TextButton(
+                                onPressed: () => Navigator.pop(context, true),
+                                child: Text(l10n.delete, style: const TextStyle(color: Colors.red))),
+                          ],
+                        ),
+                      );
+                      if (confirmed == true) {
+                        try {
+                          await _service.deleteContact(widget.contact.id);
+                          if (context.mounted) Navigator.pop(context);
+                        } catch (e) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(e.toString().replaceAll('Exception: ', ''))),
+                            );
+                          }
+                        }
+                      }
+                    },
+                  ),
               ],
               bottom: TabBar(
                 tabs: [
