@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import '../models/subscription_plan.dart';
+import '../models/custom_admin_theme.dart';
 
 class AdminConfig {
   final bool isForceUpdateEnabled;
@@ -16,6 +17,7 @@ class AdminConfig {
   final DateTime? broadcastStart;
   final DateTime? broadcastEnd;
   final List<SubscriptionPlan> plans;
+  final List<CustomAdminTheme> customThemes;
 
   AdminConfig({
     this.isForceUpdateEnabled = false,
@@ -31,6 +33,7 @@ class AdminConfig {
     this.broadcastStart,
     this.broadcastEnd,
     required this.plans,
+    this.customThemes = const [],
   });
 
   bool get isBroadcastActive {
@@ -61,6 +64,9 @@ class AdminConfig {
               SubscriptionPlan(name: 'Monthly', days: 30, price: 99),
               SubscriptionPlan(name: 'Yearly', days: 365, price: 999),
             ],
+      customThemes: map['customThemes'] != null
+          ? (map['customThemes'] as List).map((t) => CustomAdminTheme.fromMap(t)).toList()
+          : [],
     );
   }
 
@@ -79,6 +85,7 @@ class AdminConfig {
       'broadcastStart': broadcastStart != null ? Timestamp.fromDate(broadcastStart!) : null,
       'broadcastEnd': broadcastEnd != null ? Timestamp.fromDate(broadcastEnd!) : null,
       'plans': plans.map((p) => p.toMap()).toList(),
+      'customThemes': customThemes.map((t) => t.toMap()).toList(),
     };
   }
 }
@@ -109,6 +116,7 @@ class AdminService {
             SubscriptionPlan(name: 'Monthly', days: 30, price: 99),
             SubscriptionPlan(name: 'Yearly', days: 365, price: 999),
           ],
+          customThemes: [],
         );
       }
       return AdminConfig.fromMap(snap.data()!);
@@ -132,6 +140,7 @@ class AdminService {
             SubscriptionPlan(name: 'Monthly', days: 30, price: 99),
             SubscriptionPlan(name: 'Yearly', days: 365, price: 999),
           ],
+          customThemes: [],
         );
       }
       return AdminConfig.fromMap(snap.data()!);
@@ -150,6 +159,7 @@ class AdminService {
           SubscriptionPlan(name: 'Monthly', days: 30, price: 99),
           SubscriptionPlan(name: 'Yearly', days: 365, price: 999),
         ],
+        customThemes: [],
       );
     }
   }

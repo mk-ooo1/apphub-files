@@ -331,12 +331,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
             style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
             onPressed: () async {
               final newPhone = phoneCtrl.text.trim();
-              Navigator.pop(ctx);
-              await LedgerService().updateUserProfilePhone(newPhone);
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Mobile number saved to profile!')),
-                );
+              try {
+                await LedgerService().updateUserProfilePhone(newPhone);
+                if (ctx.mounted) Navigator.pop(ctx);
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Mobile number saved to profile!')),
+                  );
+                }
+              } catch (e) {
+                if (ctx.mounted) {
+                  ScaffoldMessenger.of(ctx).showSnackBar(
+                    SnackBar(
+                      content: Text(e.toString().replaceAll('Exception: ', '')),
+                      backgroundColor: Colors.red,
+                    ),
+                  );
+                }
               }
             },
             child: const Text('Save Number'),
@@ -375,60 +386,120 @@ class _SettingsScreenState extends State<SettingsScreen> {
           final scale = prefs.textScaleFactor;
           final mode = prefs.layoutMode;
 
-          return SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Center(
-                    child: Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.shade400, borderRadius: BorderRadius.circular(2))),
-                  ),
-                  const SizedBox(height: 16),
-                  const Row(
+          return StreamBuilder<AdminConfig>(
+            stream: AdminService().watchConfig(),
+            builder: (context, configSnap) {
+              final customThemes = configSnap.data?.customThemes ?? [];
+
+              return SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(Icons.display_settings, color: AppColors.primary),
-                      SizedBox(width: 8),
-                      Text('Display & Appearance Settings', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+                      Center(
+                        child: Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.shade400, borderRadius: BorderRadius.circular(2))),
+                      ),
+                      const SizedBox(height: 16),
+                      const Row(
+                        children: [
+                          Icon(Icons.palette_outlined, color: AppColors.primary),
+                          SizedBox(width: 8),
+                          Text('Display & Appearance Settings', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+
+                      // App Theme Color Palette Section
+                      const Text('App Color Theme Palette:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                      const SizedBox(height: 8),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            _buildColorThemeChip(prefs, 'Teal Emerald', 'teal', const Color(0xFF0F5257)),
+                            _buildColorThemeChip(prefs, 'Ocean Blue', 'blue', const Color(0xFF1E3A8A)),
+                            _buildColorThemeChip(prefs, 'Royal Purple', 'purple', const Color(0xFF5B21B6)),
+                            _buildColorThemeChip(prefs, 'Dark Slate', 'dark_slate', const Color(0xFF1F2937)),
+                            _buildColorThemeChip(prefs, 'Sunset Orange', 'orange', const Color(0xFFC2410C)),
+                            _buildColorThemeChip(prefs, 'Forest Green', 'green', const Color(0xFF15803D)),
+                            ...customThemes.map((ct) => _buildCustomAdminThemeChip(prefs, ct.name, 'custom_${ct.id}', ct.primaryColor, ct.primaryColorHex)),
+                          ],
+                        ),
+                      ),
+                      const Divider(height: 24),
+
+                      // Text Scaling Section
+                      const Text('Font Text Scaling Size:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                      const SizedBox(height: 8),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            _buildScaleChip(prefs, 'Small', 0.85, scale),
+                            _buildScaleChip(prefs, 'Default (100%)', 1.0, scale),
+                            _buildScaleChip(prefs, 'Large', 1.15, scale),
+                            _buildScaleChip(prefs, 'Extra Large', 1.30, scale),
+                          ],
+                        ),
+                      ),
+                      const Divider(height: 28),
+
+                      // Layout Mode Section
+                      const Text('Layout & Device Mode:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                      const SizedBox(height: 8),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            _buildLayoutChip(prefs, '🔄 Auto Responsive', 'auto', mode),
+                            _buildLayoutChip(prefs, '📱 Mobile Mode', 'mobile', mode),
+                            _buildLayoutChip(prefs, '💻 Desktop Mode', 'desktop', mode),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 16),
                     ],
                   ),
-                  const SizedBox(height: 20),
-
-                  // Text Scaling Section
-                  const Text('Font Text Scaling Size:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                  const SizedBox(height: 8),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        _buildScaleChip(prefs, 'Small', 0.85, scale),
-                        _buildScaleChip(prefs, 'Default (100%)', 1.0, scale),
-                        _buildScaleChip(prefs, 'Large', 1.15, scale),
-                        _buildScaleChip(prefs, 'Extra Large', 1.30, scale),
-                      ],
-                    ),
-                  ),
-                  const Divider(height: 28),
-
-                  // Layout Mode Section
-                  const Text('Layout & Device Mode:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                  const SizedBox(height: 8),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        _buildLayoutChip(prefs, '🔄 Auto Responsive', 'auto', mode),
-                        _buildLayoutChip(prefs, '📱 Mobile Mode', 'mobile', mode),
-                        _buildLayoutChip(prefs, '💻 Desktop Mode', 'desktop', mode),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                ],
-              ),
-            ),
+                ),
+              );
+            },
           );
+        },
+      ),
+    );
+  }
+
+  Widget _buildCustomAdminThemeChip(UserPrefsProvider prefs, String label, String themeKey, Color color, int colorHex) {
+    final isSel = prefs.appTheme == themeKey;
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: ChoiceChip(
+        avatar: CircleAvatar(backgroundColor: color, radius: 8),
+        label: Text('⭐ $label'),
+        selected: isSel,
+        selectedColor: color.withValues(alpha: 0.25),
+        labelStyle: TextStyle(color: isSel ? color : Colors.grey.shade800, fontWeight: isSel ? FontWeight.bold : FontWeight.normal),
+        onSelected: (selected) {
+          if (selected) prefs.setAppTheme(themeKey, customHex: colorHex);
+        },
+      ),
+    );
+  }
+
+  Widget _buildColorThemeChip(UserPrefsProvider prefs, String label, String themeKey, Color color) {
+    final isSel = prefs.appTheme == themeKey;
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: ChoiceChip(
+        avatar: CircleAvatar(backgroundColor: color, radius: 8),
+        label: Text(label),
+        selected: isSel,
+        selectedColor: color.withValues(alpha: 0.2),
+        labelStyle: TextStyle(color: isSel ? color : Colors.grey.shade800, fontWeight: isSel ? FontWeight.bold : FontWeight.normal),
+        onSelected: (selected) {
+          if (selected) prefs.setAppTheme(themeKey);
         },
       ),
     );
@@ -483,7 +554,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               ListTile(
                 title: const Text('English'),
-                trailing: localeProvider.locale?.languageCode == 'en' ? const Icon(Icons.check, color: AppColors.primary) : null,
+                trailing: localeProvider.locale.languageCode == 'en' ? const Icon(Icons.check, color: AppColors.primary) : null,
                 onTap: () {
                   localeProvider.setLocale(const Locale('en'));
                   Navigator.pop(context);
@@ -491,7 +562,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               ListTile(
                 title: const Text('हिन्दी (Hindi)'),
-                trailing: localeProvider.locale?.languageCode == 'hi' ? const Icon(Icons.check, color: AppColors.primary) : null,
+                trailing: localeProvider.locale.languageCode == 'hi' ? const Icon(Icons.check, color: AppColors.primary) : null,
                 onTap: () {
                   localeProvider.setLocale(const Locale('hi'));
                   Navigator.pop(context);
@@ -499,7 +570,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               ListTile(
                 title: const Text('मराठी (Marathi)'),
-                trailing: localeProvider.locale?.languageCode == 'mr' ? const Icon(Icons.check, color: AppColors.primary) : null,
+                trailing: localeProvider.locale.languageCode == 'mr' ? const Icon(Icons.check, color: AppColors.primary) : null,
                 onTap: () {
                   localeProvider.setLocale(const Locale('mr'));
                   Navigator.pop(context);
@@ -785,8 +856,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             leading: const Icon(Icons.language),
             title: Text(l10n.language),
             subtitle: Text(
-              Provider.of<LocaleProvider>(context).locale?.languageCode == 'hi' ? 'हिन्दी' : 
-              Provider.of<LocaleProvider>(context).locale?.languageCode == 'mr' ? 'मराठी' : 'English'
+              Provider.of<LocaleProvider>(context).locale.languageCode == 'hi' ? 'हिन्दी' : 
+              Provider.of<LocaleProvider>(context).locale.languageCode == 'mr' ? 'मराठी' : 'English'
             ),
             onTap: () => _showLanguagePicker(context),
           ),
@@ -796,16 +867,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ? 'Small'
                   : ((userPrefs.textScaleFactor - 1.15).abs() < 0.01
                       ? 'Large'
-                      : ((userPrefs.textScaleFactor - 1.30).abs() < 0.01 ? 'Extra Large' : 'Default (100%)'));
+                      : ((userPrefs.textScaleFactor - 1.30).abs() < 0.01 ? 'Extra Large' : '100%'));
 
               final modeText = userPrefs.layoutMode == 'mobile'
-                  ? 'Mobile Mode'
-                  : (userPrefs.layoutMode == 'desktop' ? 'Desktop Mode' : 'Auto Responsive');
+                  ? 'Mobile'
+                  : (userPrefs.layoutMode == 'desktop' ? 'Desktop' : 'Auto');
+
+              final themeText = userPrefs.appTheme == 'blue'
+                  ? 'Ocean Blue'
+                  : (userPrefs.appTheme == 'purple'
+                      ? 'Royal Purple'
+                      : (userPrefs.appTheme == 'dark_slate'
+                          ? 'Dark Slate'
+                          : (userPrefs.appTheme == 'orange'
+                              ? 'Sunset Orange'
+                              : (userPrefs.appTheme == 'green' ? 'Forest Green' : 'Teal Emerald'))));
 
               return ListTile(
-                leading: const Icon(Icons.display_settings),
+                leading: Icon(Icons.palette_outlined, color: userPrefs.primaryColor),
                 title: const Text('Display & Appearance'),
-                subtitle: Text('Font Size: $scaleText • Mode: $modeText'),
+                subtitle: Text('Theme: $themeText • Font: $scaleText • Mode: $modeText'),
                 onTap: () => _showDisplaySettingsSheet(context),
               );
             },

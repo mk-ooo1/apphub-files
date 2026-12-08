@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../models/business_cashflow.dart';
 import '../services/business_analytics_service.dart';
 import '../utils/theme.dart';
+import '../widgets/feature_tutorial_dialog.dart';
 
 class BusinessAnalyticsScreen extends StatefulWidget {
   const BusinessAnalyticsScreen({super.key});
@@ -37,7 +38,12 @@ class _BusinessAnalyticsScreenState extends State<BusinessAnalyticsScreen> {
                 color: type == CashflowType.income ? Colors.green : Colors.red,
               ),
               const SizedBox(width: 8),
-              Text(type == CashflowType.income ? 'Record Income / Cash In' : 'Record Expense / Cash Out'),
+              Expanded(
+                child: Text(
+                  type == CashflowType.income ? 'Record Income / Cash In' : 'Record Expense / Cash Out',
+                  style: const TextStyle(fontSize: 16),
+                ),
+              ),
             ],
           ),
           content: SingleChildScrollView(
@@ -72,8 +78,8 @@ class _BusinessAnalyticsScreenState extends State<BusinessAnalyticsScreen> {
                 const SizedBox(height: 6),
                 SegmentedButton<PaymentMethod>(
                   segments: const [
-                    ButtonSegment(value: PaymentMethod.cash, label: Text('💵 Cash'), icon: Icon(Icons.money)),
-                    ButtonSegment(value: PaymentMethod.online, label: Text('💳 Online / UPI'), icon: Icon(Icons.qr_code)),
+                    ButtonSegment(value: PaymentMethod.cash, label: Text('💵 Cash'), icon: Icon(Icons.money, size: 16)),
+                    ButtonSegment(value: PaymentMethod.online, label: Text('💳 Online'), icon: Icon(Icons.qr_code, size: 16)),
                   ],
                   selected: {selectedMethod},
                   onSelectionChanged: (set) {
@@ -162,32 +168,34 @@ class _BusinessAnalyticsScreenState extends State<BusinessAnalyticsScreen> {
           children: [
             Icon(Icons.point_of_sale, color: AppColors.primary),
             SizedBox(width: 8),
-            Text('Settle Daybook & Cash Drawer'),
+            Expanded(child: Text('Settle Cash Drawer', style: TextStyle(fontSize: 16))),
           ],
         ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Date: ${DateFormat("dd MMM yyyy").format(todayBook.date)}', style: const TextStyle(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 10),
-            Text('Opening Cash: ${_currency.format(todayBook.openingCash)}'),
-            Text('Cash Collected (+): ${_currency.format(todayBook.cashIn)}'),
-            Text('Cash Spent (-): ${_currency.format(todayBook.cashOut)}'),
-            const Divider(),
-            Text('Expected Cash in Drawer: ${_currency.format(todayBook.expectedClosingCash)}', style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.primary)),
-            const SizedBox(height: 14),
-            TextField(
-              controller: actualCashCtrl,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(
-                labelText: 'Actual Counted Cash in Drawer (₹)',
-                prefixText: '₹ ',
-                border: OutlineInputBorder(),
-                isDense: true,
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Date: ${DateFormat("dd MMM yyyy").format(todayBook.date)}', style: const TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 10),
+              Text('Opening Cash: ${_currency.format(todayBook.openingCash)}'),
+              Text('Cash Collected (+): ${_currency.format(todayBook.cashIn)}'),
+              Text('Cash Spent (-): ${_currency.format(todayBook.cashOut)}'),
+              const Divider(),
+              Text('Expected Cash in Drawer: ${_currency.format(todayBook.expectedClosingCash)}', style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.primary)),
+              const SizedBox(height: 14),
+              TextField(
+                controller: actualCashCtrl,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(
+                  labelText: 'Actual Counted Cash in Drawer (₹)',
+                  prefixText: '₹ ',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
@@ -215,7 +223,7 @@ class _BusinessAnalyticsScreenState extends State<BusinessAnalyticsScreen> {
                 );
               }
             },
-            child: const Text('Settle & Lock Daybook'),
+            child: const Text('Settle & Lock Drawer'),
           ),
         ],
       ),
@@ -266,22 +274,47 @@ class _BusinessAnalyticsScreenState extends State<BusinessAnalyticsScreen> {
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Business Health & Daybook'),
-          backgroundColor: AppColors.primary,
+          actions: [
+            IconButton(
+              icon: const Icon(Icons.help_outline),
+              tooltip: 'How to Use Business Analytics',
+              onPressed: () {
+                FeatureTutorialDialog.show(
+                  context,
+                  title: 'Business Health & Daybook',
+                  icon: Icons.trending_up,
+                  color: AppColors.primary,
+                  steps: [
+                    'Record daily sales, income, and business expenses with Cash or Online (UPI) mode tags.',
+                    'View live Profit Margin (%) and real-time Cash In/Out vs Online In/Out breakdown.',
+                    'At day-end, open "Daily Daybook" tab to count physical cash in your drawer.',
+                    'Settle & Lock Drawer to detect any cash mismatch or shortage automatically.',
+                  ],
+                  tip: 'Use categories (Raw Material, Rent, Supplier) to track where your money goes!',
+                );
+              },
+            ),
+          ],
           bottom: const TabBar(
             indicatorColor: Colors.white,
             labelColor: Colors.white,
             unselectedLabelColor: Colors.white70,
             tabs: [
-              Tab(icon: Icon(Icons.trending_up), text: 'Growth & Cashflow'),
-              Tab(icon: Icon(Icons.point_of_sale), text: 'Daily Daybook'),
+              Tab(icon: Icon(Icons.trending_up, size: 20), text: 'Growth'),
+              Tab(icon: Icon(Icons.point_of_sale, size: 20), text: 'Daybook'),
             ],
           ),
         ),
-        body: TabBarView(
-          children: [
-            _buildGrowthTab(isDark),
-            _buildDaybookTab(isDark),
-          ],
+        body: Center(
+          child: Container(
+            constraints: const BoxConstraints(maxWidth: 620),
+            child: TabBarView(
+              children: [
+                _buildGrowthTab(isDark),
+                _buildDaybookTab(isDark),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -337,10 +370,10 @@ class _BusinessAnalyticsScreenState extends State<BusinessAnalyticsScreen> {
               ),
             ),
 
-            // Business Growth Hero Summary Card
+            // Business Growth Hero Summary Card (100% Responsive, Zero Overflow)
             Container(
               margin: const EdgeInsets.all(12),
-              padding: const EdgeInsets.all(18),
+              padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: isHealthy
@@ -363,69 +396,90 @@ class _BusinessAnalyticsScreenState extends State<BusinessAnalyticsScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.2),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Text(
-                                  isHealthy ? '🚀 Growing Business' : '⚠️ Tight Margin',
-                                  style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
-                                ),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.2),
+                                borderRadius: BorderRadius.circular(6),
                               ),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            _currency.format(netProfit.abs()),
-                            style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.bold),
-                          ),
-                        ],
+                              child: Text(
+                                isHealthy ? '🚀 Growing Business' : '⚠️ Tight Margin',
+                                style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                _currency.format(netProfit.abs()),
+                                style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
+                      const SizedBox(width: 8),
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
                           const Text('Profit Margin', style: TextStyle(color: Colors.white70, fontSize: 11)),
-                          Text(
-                            '${margin >= 0 ? "+" : ""}${margin.toStringAsFixed(1)}%',
-                            style: TextStyle(
-                              color: isHealthy ? Colors.greenAccent.shade200 : Colors.amberAccent,
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              '${margin >= 0 ? "+" : ""}${margin.toStringAsFixed(1)}%',
+                              style: TextStyle(
+                                color: isHealthy ? Colors.greenAccent.shade200 : Colors.amberAccent,
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           ),
                         ],
                       ),
                     ],
                   ),
-                  const Divider(height: 24, color: Colors.white24),
+                  const Divider(height: 20, color: Colors.white24),
 
-                  // Cash vs Online Breakdown Bar
+                  // Cash vs Online Breakdown Bar (Responsive Fitted Columns)
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
-                      Column(
-                        children: [
-                          const Text('💵 Cash Flow', style: TextStyle(color: Colors.white70, fontSize: 11)),
-                          const SizedBox(height: 2),
-                          Text('In: ${_currency.format(cashIn)}', style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
-                          Text('Out: ${_currency.format(cashOut)}', style: const TextStyle(color: Colors.white70, fontSize: 10)),
-                        ],
+                      Expanded(
+                        child: Column(
+                          children: [
+                            const Text('💵 Cash Flow', style: TextStyle(color: Colors.white70, fontSize: 11)),
+                            const SizedBox(height: 2),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text('In: ${_currency.format(cashIn)}', style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+                            ),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text('Out: ${_currency.format(cashOut)}', style: const TextStyle(color: Colors.white70, fontSize: 10)),
+                            ),
+                          ],
+                        ),
                       ),
-                      Container(width: 1, height: 28, color: Colors.white24),
-                      Column(
-                        children: [
-                          const Text('💳 Online / UPI', style: TextStyle(color: Colors.white70, fontSize: 11)),
-                          const SizedBox(height: 2),
-                          Text('In: ${_currency.format(onlineIn)}', style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
-                          Text('Out: ${_currency.format(onlineOut)}', style: const TextStyle(color: Colors.white70, fontSize: 10)),
-                        ],
+                      Container(width: 1, height: 28, color: Colors.white24, margin: const EdgeInsets.symmetric(horizontal: 6)),
+                      Expanded(
+                        child: Column(
+                          children: [
+                            const Text('💳 Online / UPI', style: TextStyle(color: Colors.white70, fontSize: 11)),
+                            const SizedBox(height: 2),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text('In: ${_currency.format(onlineIn)}', style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+                            ),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text('Out: ${_currency.format(onlineOut)}', style: const TextStyle(color: Colors.white70, fontSize: 10)),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
@@ -641,7 +695,10 @@ class _BusinessAnalyticsScreenState extends State<BusinessAnalyticsScreen> {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             const Text('Cash Collected (+):'),
-                            Text(_currency.format(cashIn), style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.green)),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(_currency.format(cashIn), style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.green)),
+                            ),
                           ],
                         ),
                         const SizedBox(height: 6),
@@ -649,7 +706,10 @@ class _BusinessAnalyticsScreenState extends State<BusinessAnalyticsScreen> {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             const Text('Cash Spent (-):'),
-                            Text(_currency.format(cashOut), style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.red)),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(_currency.format(cashOut), style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.red)),
+                            ),
                           ],
                         ),
                         const Divider(),
@@ -657,7 +717,10 @@ class _BusinessAnalyticsScreenState extends State<BusinessAnalyticsScreen> {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             const Text('Expected Cash in Hand:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                            Text(_currency.format(todayBook.expectedClosingCash), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: AppColors.primary)),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(_currency.format(todayBook.expectedClosingCash), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: AppColors.primary)),
+                            ),
                           ],
                         ),
                         if (currentSavedBook.actualClosingCash != null) ...[
@@ -666,7 +729,10 @@ class _BusinessAnalyticsScreenState extends State<BusinessAnalyticsScreen> {
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               const Text('Actual Counted Cash:'),
-                              Text(_currency.format(currentSavedBook.actualClosingCash!), style: const TextStyle(fontWeight: FontWeight.bold)),
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(_currency.format(currentSavedBook.actualClosingCash!), style: const TextStyle(fontWeight: FontWeight.bold)),
+                              ),
                             ],
                           ),
                           const SizedBox(height: 4),
@@ -674,13 +740,16 @@ class _BusinessAnalyticsScreenState extends State<BusinessAnalyticsScreen> {
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               const Text('Cash Mismatch / Variance:'),
-                              Text(
-                                '${currentSavedBook.cashVariance >= 0 ? "+" : ""}${_currency.format(currentSavedBook.cashVariance)}',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: currentSavedBook.cashVariance == 0
-                                      ? Colors.green
-                                      : (currentSavedBook.cashVariance > 0 ? Colors.blue : Colors.red),
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  '${currentSavedBook.cashVariance >= 0 ? "+" : ""}${_currency.format(currentSavedBook.cashVariance)}',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: currentSavedBook.cashVariance == 0
+                                        ? Colors.green
+                                        : (currentSavedBook.cashVariance > 0 ? Colors.blue : Colors.red),
+                                  ),
                                 ),
                               ),
                             ],

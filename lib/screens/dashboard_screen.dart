@@ -42,7 +42,7 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   final _service = LedgerService();
-  ContactMode? _filter; // null = show all (both)
+  String? _filter; // null = all, 'synced', 'personal', 'business'
   String _search = '';
   bool _hasCheckedBroadcast = false;
 
@@ -360,7 +360,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
         _buildPopupMenu(context, l10n),
       ];
     } else {
-      // Mobile Mode Layout: 100% Responsive with ZERO overflow!
       return [
         IconButton(
           icon: const Icon(Icons.inventory_2_outlined),
@@ -464,7 +463,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
           child: Scaffold(
             appBar: AppBar(
               title: Text(l10n.moneyManage),
-              backgroundColor: AppColors.primary,
               actions: _buildAppBarActions(context, profile, l10n),
               bottom: TabBar(
                 tabs: [
@@ -641,9 +639,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
 class _ContactsTab extends StatefulWidget {
   final LedgerService service;
-  final ContactMode? filter;
+  final String? filter;
   final String search;
-  final Function(ContactMode?) onFilterChanged;
+  final Function(String?) onFilterChanged;
   final Function(String) onSearchChanged;
 
   const _ContactsTab({
@@ -688,9 +686,33 @@ class _ContactsTabState extends State<_ContactsTab> {
     }
   }
 
+  Widget _buildFilterChoiceChip(String label, String? filterValue, {Color? color}) {
+    final isSelected = widget.filter == filterValue;
+    final chipColor = color ?? AppColors.primary;
+
+    return ChoiceChip(
+      label: Text(label),
+      selected: isSelected,
+      selectedColor: chipColor.withValues(alpha: 0.18),
+      labelStyle: TextStyle(
+        fontSize: 12,
+        color: isSelected ? chipColor : Colors.grey.shade700,
+        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+      ),
+      onSelected: (selected) {
+        if (selected) {
+          widget.onFilterChanged(filterValue);
+        } else {
+          widget.onFilterChanged(null);
+        }
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final userPrefs = Provider.of<UserPrefsProvider>(context);
 
     return StreamBuilder<List<LedgerContact>>(
       stream: widget.service.watchContacts(),
@@ -698,16 +720,44 @@ class _ContactsTabState extends State<_ContactsTab> {
         if (!contactSnap.hasData) {
           return const Center(child: CircularProgressIndicator());
         }
-        var contacts = contactSnap.data!.where((c) => c.mode != ContactMode.bank).toList();
+        final allNonBankContacts = contactSnap.data!.where((c) => c.mode != ContactMode.bank).toList();
+        var contacts = List<LedgerContact>.from(allNonBankContacts);
 
-        if (widget.filter != null) {
-          contacts = contacts.where((c) => c.mode == widget.filter).toList();
+        final syncedCount = allNonBankContacts.where((c) => c.isLinked && c.enableSync).length;
+        final personalCount = allNonBankContacts.where((c) => c.mode == ContactMode.personal).length;
+        final businessCount = allNonBankContacts.where((c) => c.mode == ContactMode.business).length;
+
+        if (widget.filter == 'synced') {
+          contacts = contacts.where((c) => c.isLinked && c.enableSync).toList();
+        } else if (widget.filter == 'personal') {
+          contacts = contacts.where((c) => c.mode == ContactMode.personal).toList();
+        } else if (widget.filter == 'business') {
+          contacts = contacts.where((c) => c.mode == ContactMode.business).toList();
         }
+
         if (widget.search.isNotEmpty) {
-          contacts = contacts
-              .where((c) => c.name.toLowerCase().contains(widget.search.toLowerCase()))
-              .toList();
+          final query = widget.search.toLowerCase();
+          contacts = contacts.where((c) {
+            final matchesName = c.name.toLowerCase().contains(query);
+            final matchesPhone = c.phone.toLowerCase().contains(query);
+            final matchesCategory = (c.category ?? '').toLowerCase().contains(query);
+            final matchesSync = (query == 'sync' || query == '2-way' || query == 'synced') && c.isLinked;
+            return matchesName || matchesPhone || matchesCategory || matchesSync;
+          }).toList();
         }
+
+        // Sort contacts: Pinned contacts first (Max 3), then by date
+        contacts.sort((a, b) {
+          final aKey = a.linkedUid ?? a.id;
+          final bKey = b.linkedUid ?? b.id;
+
+          final aPinned = userPrefs.isContactPinned(aKey) || userPrefs.isContactPinned(a.id);
+          final bPinned = userPrefs.isContactPinned(bKey) || userPrefs.isContactPinned(b.id);
+
+          if (aPinned && !bPinned) return -1;
+          if (!aPinned && bPinned) return 1;
+          return b.createdAt.compareTo(a.createdAt);
+        });
 
         return StreamBuilder<List<LedgerTransaction>>(
           stream: widget.service.watchAllTransactions(),
@@ -770,7 +820,7 @@ class _ContactsTabState extends State<_ContactsTab> {
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
                   child: Row(
                     children: [
                       Expanded(
@@ -790,19 +840,29 @@ class _ContactsTabState extends State<_ContactsTab> {
                           onChanged: widget.onSearchChanged,
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      PopupMenuButton<ContactMode?>(
-                        icon: const Icon(Icons.filter_list, color: AppColors.primary),
-                        onSelected: widget.onFilterChanged,
-                        itemBuilder: (_) => [
-                          PopupMenuItem(value: null, child: Text(l10n.allContacts)),
-                          PopupMenuItem(value: ContactMode.personal, child: Text(l10n.personal)),
-                          PopupMenuItem(value: ContactMode.business, child: Text(l10n.business)),
-                        ],
-                      ),
                     ],
                   ),
                 ),
+
+                // Visible Touch Filter Chips (100% Instant Filter Reset)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        _buildFilterChoiceChip('All (${allNonBankContacts.length})', null),
+                        const SizedBox(width: 6),
+                        _buildFilterChoiceChip('🔗 2-Way Synced ($syncedCount)', 'synced', color: Colors.blue),
+                        const SizedBox(width: 6),
+                        _buildFilterChoiceChip('Personal ($personalCount)', 'personal'),
+                        const SizedBox(width: 6),
+                        _buildFilterChoiceChip('Business ($businessCount)', 'business'),
+                      ],
+                    ),
+                  ),
+                ),
+
                 Expanded(
                   child: contacts.isEmpty
                       ? Center(child: Text(l10n.noContacts))
@@ -812,8 +872,8 @@ class _ContactsTabState extends State<_ContactsTab> {
                           itemCount: contacts.length,
                           itemBuilder: (context, i) {
                             final c = contacts[i];
-                            final bal = LedgerService.contactBalance(
-                                c, byContact[c.id] ?? []);
+                            final contactTxns = (byContact[c.id] ?? []) + (c.linkedUid != null ? (byContact[c.linkedUid!] ?? []) : []);
+                            final bal = LedgerService.contactBalance(c, contactTxns);
                             return _ContactTile(contact: c, balance: bal);
                           },
                         ),
@@ -865,7 +925,7 @@ class _AccountTabState extends State<_AccountTab> {
               final query = _search.toLowerCase();
               allTxns = allTxns.where((t) {
                 final contact = allContacts.firstWhere(
-                  (c) => c.id == t.contactId,
+                  (c) => c.id == t.contactId || c.linkedUid == t.contactId,
                   orElse: () => LedgerContact(
                       id: '',
                       name: 'Unknown',
@@ -939,13 +999,23 @@ class _AccountTabState extends State<_AccountTab> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      PopupMenuButton<TxnDirection?>(
+                      PopupMenuButton<String>(
                         icon: const Icon(Icons.filter_list, color: AppColors.primary),
-                        onSelected: (val) => setState(() => _directionFilter = val),
+                        onSelected: (val) {
+                          setState(() {
+                            if (val == 'all') {
+                              _directionFilter = null;
+                            } else if (val == 'got') {
+                              _directionFilter = TxnDirection.got;
+                            } else if (val == 'gave') {
+                              _directionFilter = TxnDirection.gave;
+                            }
+                          });
+                        },
                         itemBuilder: (_) => [
-                          PopupMenuItem(value: null, child: Text(l10n.all)),
-                          PopupMenuItem(value: TxnDirection.got, child: Text(l10n.deposit)),
-                          PopupMenuItem(value: TxnDirection.gave, child: Text(l10n.withdraw)),
+                          PopupMenuItem(value: 'all', child: Text(l10n.all)),
+                          PopupMenuItem(value: 'got', child: Text(l10n.deposit)),
+                          PopupMenuItem(value: 'gave', child: Text(l10n.withdraw)),
                         ],
                       ),
                     ],
@@ -960,7 +1030,7 @@ class _AccountTabState extends State<_AccountTab> {
                           itemBuilder: (context, idx) {
                             final txn = allTxns[idx];
                             final contactName = allContacts
-                                .firstWhere((c) => c.id == txn.contactId,
+                                .firstWhere((c) => c.id == txn.contactId || c.linkedUid == txn.contactId,
                                     orElse: () => LedgerContact(
                                         id: '',
                                         name: 'Unknown',
@@ -1052,7 +1122,7 @@ class _TxnTile extends StatelessWidget {
     final dateFmt = DateFormat('dd MMM, h:mm a');
     final isGot = txn.direction == TxnDirection.got;
     final contact = allContacts.firstWhere(
-      (c) => c.id == txn.contactId,
+      (c) => c.id == txn.contactId || c.linkedUid == txn.contactId,
       orElse: () => LedgerContact(
         id: '',
         name: contactName,
@@ -1344,16 +1414,44 @@ class _ContactTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final userPrefs = Provider.of<UserPrefsProvider>(context);
     final isReceivable = balance >= 0;
     final isBank = contact.mode == ContactMode.bank;
+    final pinKey = contact.linkedUid ?? contact.id;
+    final isPinned = userPrefs.isContactPinned(pinKey) || userPrefs.isContactPinned(contact.id);
 
     return PressScale(
       onTap: () => Navigator.push(
         context,
         SlideFadeRoute(page: ContactDetailScreen(contact: contact)),
       ),
+      onLongPress: () async {
+        final success = await userPrefs.togglePinContact(pinKey);
+        if (!success && context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('📌 Pin Limit Reached: Maximum 3 contacts can be pinned to top.'),
+              backgroundColor: Colors.orange,
+            ),
+          );
+        } else if (context.mounted) {
+          final nowPinned = userPrefs.isContactPinned(pinKey);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(nowPinned ? '📌 Pinned "${contact.name}" to top!' : 'Unpinned "${contact.name}"'),
+            ),
+          );
+        }
+      },
       child: Card(
         margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+        color: isPinned ? Colors.amber.shade50.withValues(alpha: 0.6) : null,
+        shape: isPinned
+            ? RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: BorderSide(color: Colors.amber.shade400, width: 1.2),
+              )
+            : null,
         child: ListTile(
           leading: Stack(
             clipBehavior: Clip.none,
@@ -1382,10 +1480,16 @@ class _ContactTile extends StatelessWidget {
           ),
           title: Row(
             children: [
+              if (isPinned) ...[
+                const Icon(Icons.push_pin, size: 14, color: Colors.amber),
+                const SizedBox(width: 4),
+              ],
               Expanded(
                 child: Text(
                   contact.name,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
+                  style: TextStyle(
+                    fontWeight: isPinned ? FontWeight.bold : FontWeight.w600,
+                  ),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
@@ -1416,24 +1520,56 @@ class _ContactTile extends StatelessWidget {
           subtitle: Text(
             isBank ? l10n.bank : (contact.mode == ContactMode.business ? (contact.category ?? l10n.business) : l10n.personal),
           ),
-          trailing: Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            mainAxisAlignment: MainAxisAlignment.center,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                _currency.format(balance.abs()),
-                style: TextStyle(
-                  color: balance == 0 ? Colors.grey : (isReceivable ? AppColors.got : AppColors.gave),
-                  fontWeight: FontWeight.bold,
-                ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    _currency.format(balance.abs()),
+                    style: TextStyle(
+                      color: balance == 0 ? Colors.grey : (isReceivable ? AppColors.got : AppColors.gave),
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  Text(
+                    balance == 0
+                        ? l10n.settled
+                        : (isBank
+                            ? (isReceivable ? l10n.currentBalance : l10n.lossBalance)
+                            : (isReceivable ? l10n.youWillGet : l10n.youWillGive)),
+                    style: const TextStyle(fontSize: 11, color: Colors.grey),
+                  ),
+                ],
               ),
-              Text(
-                balance == 0
-                    ? l10n.settled
-                    : (isBank
-                        ? (isReceivable ? l10n.currentBalance : l10n.lossBalance)
-                        : (isReceivable ? l10n.youWillGet : l10n.youWillGive)),
-                style: const TextStyle(fontSize: 11, color: Colors.grey),
+              const SizedBox(width: 4),
+              IconButton(
+                icon: Icon(
+                  isPinned ? Icons.push_pin : Icons.push_pin_outlined,
+                  size: 18,
+                  color: isPinned ? Colors.amber.shade800 : Colors.grey.shade400,
+                ),
+                tooltip: isPinned ? 'Unpin Contact' : 'Pin Contact to Top (Max 3)',
+                onPressed: () async {
+                  final success = await userPrefs.togglePinContact(pinKey);
+                  if (!success && context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('📌 Pin Limit Reached: Maximum 3 contacts can be pinned to top.'),
+                        backgroundColor: Colors.orange,
+                      ),
+                    );
+                  } else if (context.mounted) {
+                    final nowPinned = userPrefs.isContactPinned(pinKey);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(nowPinned ? '📌 Pinned "${contact.name}" to top!' : 'Unpinned "${contact.name}"'),
+                      ),
+                    );
+                  }
+                },
               ),
             ],
           ),

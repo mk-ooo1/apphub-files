@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:intl/intl.dart';
+import 'package:uuid/uuid.dart';
+import '../models/custom_admin_theme.dart';
 import '../services/admin_service.dart';
 import '../services/ledger_service.dart';
 import '../models/user_profile.dart';
@@ -26,6 +28,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
   late TextEditingController _waCtrl;
   late TextEditingController _broadcastMsgCtrl;
   late List<SubscriptionPlan> _plans;
+  late List<CustomAdminTheme> _customThemes;
 
   late bool _isForceUpdateEnabled = widget.currentConfig.isForceUpdateEnabled;
   String _broadcastSeverity = 'info';
@@ -52,6 +55,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     _broadcastStart = widget.currentConfig.broadcastStart;
     _broadcastEnd = widget.currentConfig.broadcastEnd;
     _plans = List.from(widget.currentConfig.plans);
+    _customThemes = List.from(widget.currentConfig.customThemes);
   }
 
   @override
@@ -86,6 +90,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
         broadcastStart: _broadcastStart,
         broadcastEnd: _broadcastEnd,
         plans: _plans,
+        customThemes: _customThemes,
       );
       await AdminService().updateConfig(newConfig);
 
@@ -141,6 +146,231 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
           ],
         );
       },
+    );
+  }
+
+  void _addCustomThemeDialog() {
+    final nameCtrl = TextEditingController();
+    final hexCtrl = TextEditingController(text: 'E11D48');
+    int selectedHex = 0xFFE11D48;
+
+    final presetColors = [
+      0xFFE11D48, // Crimson Red
+      0xFF0284C7, // Electric Cyan
+      0xFF7C3AED, // Deep Violet
+      0xFFEA580C, // Fire Orange
+      0xFF059669, // Emerald Green
+      0xFFDB2777, // Hot Pink
+      0xFF4F46E5, // Indigo
+      0xFFD97706, // Amber Gold
+      0xFF0284C7, // Sky Blue
+      0xFF10B981, // Mint
+      0xFF8B5CF6, // Purple
+      0xFFDC2626, // Scarlet
+    ];
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) {
+          final currentColor = Color(selectedHex);
+
+          return AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            title: const Row(
+              children: [
+                Icon(Icons.palette, color: AppColors.primary),
+                SizedBox(width: 8),
+                Text('Admin Theme Creation Tool'),
+              ],
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: nameCtrl,
+                    autofocus: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Theme Name *',
+                      hintText: 'e.g. Festive Crimson, Royal Cyan',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+
+                  // Custom Hex Code Input + Color Preview
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: hexCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Custom Hex Color (#)',
+                            prefixText: '#',
+                            hintText: 'E11D48',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                          onChanged: (val) {
+                            final cleanHex = val.replaceAll('#', '').trim();
+                            if (cleanHex.length == 6) {
+                              final parsedInt = int.tryParse('0xFF$cleanHex');
+                              if (parsedInt != null) {
+                                setModalState(() => selectedHex = parsedInt);
+                              }
+                            }
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      CircleAvatar(
+                        backgroundColor: currentColor,
+                        radius: 20,
+                        child: const Icon(Icons.palette, color: Colors.white, size: 18),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+
+                  const Text('Or Select Preset Color Swatch:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.grey)),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: presetColors.map((hex) {
+                      final isSel = selectedHex == hex;
+                      return GestureDetector(
+                        onTap: () {
+                          setModalState(() {
+                            selectedHex = hex;
+                            hexCtrl.text = hex.toRadixString(16).substring(2).toUpperCase();
+                          });
+                        },
+                        child: CircleAvatar(
+                          backgroundColor: Color(hex),
+                          radius: 18,
+                          child: isSel ? const Icon(Icons.check, color: Colors.white, size: 18) : null,
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Live Mockup App Preview Card
+                  const Text('Live App Interface Preview:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.grey)),
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade100,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: Colors.grey.shade300),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Mini AppBar
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: currentColor,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Row(
+                            children: [
+                              Icon(Icons.account_balance_wallet, color: Colors.white, size: 16),
+                              SizedBox(width: 8),
+                              Text('Money Manage App', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+                              Spacer(),
+                              Icon(Icons.stars, color: Colors.amber, size: 16),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Container(
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                  color: currentColor.withValues(alpha: 0.15),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text('Net Profit: ₹12,500', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: currentColor)),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            ElevatedButton(
+                              style: ElevatedButton.styleFrom(backgroundColor: currentColor, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 8)),
+                              onPressed: null,
+                              child: const Text('Button', style: TextStyle(fontSize: 10, color: Colors.white)),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(backgroundColor: currentColor),
+                icon: const Icon(Icons.publish, size: 16),
+                label: const Text('Publish Theme'),
+                onPressed: () async {
+                  final name = nameCtrl.text.trim();
+                  if (name.isEmpty) return;
+
+                  final newTheme = CustomAdminTheme(
+                    id: const Uuid().v4(),
+                    name: name,
+                    primaryColorHex: selectedHex,
+                  );
+
+                  setState(() {
+                    _customThemes.add(newTheme);
+                  });
+
+                  Navigator.pop(ctx);
+
+                  // Save & broadcast new theme to all users via Firestore instantly!
+                  try {
+                    final updatedConfig = AdminConfig(
+                      isForceUpdateEnabled: _isForceUpdateEnabled,
+                      targetVersion: _versionCtrl.text.trim(),
+                      updateMessage: _msgCtrl.text.trim(),
+                      updateUrl: _urlCtrl.text.trim(),
+                      adminEmail: _adminEmailCtrl.text.trim(),
+                      adminPassword: _pwdCtrl.text.trim(),
+                      upiId: _upiCtrl.text.trim(),
+                      adminWhatsApp: _waCtrl.text.trim(),
+                      broadcastMessage: _broadcastMsgCtrl.text.trim(),
+                      broadcastSeverity: _broadcastSeverity,
+                      broadcastStart: _broadcastStart,
+                      broadcastEnd: _broadcastEnd,
+                      plans: _plans,
+                      customThemes: _customThemes,
+                    );
+                    await AdminService().updateConfig(updatedConfig);
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('Theme "$name" published globally to all users!')),
+                      );
+                    }
+                  } catch (e) {
+                    debugPrint('Error publishing theme: $e');
+                  }
+                },
+              ),
+            ],
+          );
+        },
+      ),
     );
   }
 
@@ -862,6 +1092,28 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
               return null;
             },
           ),
+          const Divider(height: 32),
+
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text('Admin Published Custom Themes', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.grey)),
+              TextButton.icon(onPressed: _addCustomThemeDialog, icon: const Icon(Icons.add), label: const Text('Add Theme')),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (_customThemes.isEmpty)
+            const Text('No admin custom themes created yet.', style: TextStyle(fontSize: 12, color: Colors.grey)),
+          ..._customThemes.map((t) => ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: CircleAvatar(backgroundColor: t.primaryColor, radius: 14),
+                title: Text(t.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+                subtitle: Text('Hex: #${t.primaryColorHex.toRadixString(16).toUpperCase()}'),
+                trailing: IconButton(
+                  icon: const Icon(Icons.delete, color: Colors.red),
+                  onPressed: () => setState(() => _customThemes.remove(t)),
+                ),
+              )),
           const Divider(height: 32),
 
           Row(

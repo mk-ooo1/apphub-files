@@ -100,7 +100,22 @@ class LedgerService {
   }
 
   Future<void> updateUserProfilePhone(String phone) async {
-    final clean = phone.trim();
+    final clean = phone.trim().replaceAll(' ', '').replaceAll('-', '');
+    if (clean.isEmpty) {
+      await _db.collection('users').doc(_uid).set({'phone': ''}, SetOptions(merge: true));
+      return;
+    }
+
+    final usersSnap = await _db.collection('users').get();
+    for (final doc in usersSnap.docs) {
+      if (doc.id == _uid) continue;
+      final data = doc.data();
+      final existingPhone = (data['phone'] as String? ?? '').replaceAll(' ', '').replaceAll('-', '').trim();
+      if (existingPhone.isNotEmpty && existingPhone.toLowerCase() == clean.toLowerCase()) {
+        throw Exception('This mobile number ($phone) is already registered to another account.');
+      }
+    }
+
     await _db.collection('users').doc(_uid).set({
       'phone': clean,
     }, SetOptions(merge: true));
@@ -111,7 +126,6 @@ class LedgerService {
   Future<String> addContact(LedgerContact c) async {
     final id = c.id.isNotEmpty ? c.id : _uuid.v4();
 
-    // Check if phone/email matches any registered UserProfile
     String? matchedUid;
     if (c.phone.trim().isNotEmpty) {
       final cleanInput = c.phone.replaceAll(' ', '').replaceAll('-', '').toLowerCase();
@@ -149,7 +163,6 @@ class LedgerService {
 
     await _contacts.doc(id).set(newContact.toMap());
 
-    // If linked & sync enabled, write unique shared synced ledger doc!
     if (newContact.linkedUid != null && newContact.enableSync) {
       try {
         final currentUserDoc = await _db.collection('users').doc(_uid).get();
@@ -270,7 +283,6 @@ class LedgerService {
       batch.delete(doc.reference);
     }
 
-    // Delete shared synced_ledgers document & all its shared subcollection transactions!
     try {
       if (syncedSnap.exists) {
         final sharedTxns = await syncedDocRef.collection('transactions').get();
@@ -332,7 +344,6 @@ class LedgerService {
             creatorUid: data['creatorUid'],
           );
         } else {
-          // Auto-display unique synced contact on User B's dashboard!
           final otherName = userNames[_uid] ?? userNames[otherUid] ?? 'Synced Contact';
           final otherPhone = userPhones[otherUid] ?? '';
           combinedMap[syncedId] = LedgerContact(
@@ -401,7 +412,6 @@ class LedgerService {
     final id = t.id.isNotEmpty ? t.id : _uuid.v4();
     await _txns.doc(id).set(t.toMap());
 
-    // 2-Way Live Sync
     try {
       final syncedId = t.contactId;
       await _db
@@ -509,7 +519,6 @@ class LedgerService {
     }
   }
 
-  /// Real-time combined stream listening LIVE to both local transactions AND shared synced transactions!
   Stream<List<LedgerTransaction>> watchTransactionsForContact(String contactId) {
     final controller = StreamController<List<LedgerTransaction>>();
 
@@ -588,11 +597,91 @@ class LedgerService {
     return controller.stream;
   }
 
+  /// Real-time combined stream listening LIVE to both local transactions AND shared synced transactions!
   Stream<List<LedgerTransaction>> watchAllTransactions() {
-    return _txns
-        .orderBy('date', descending: true)
-        .snapshots()
-        .map((snap) => snap.docs.map((d) => LedgerTransaction.fromMap(d.id, d.data())).toList());
+    final controller = StreamController<List<LedgerTransaction>>();
+
+    List<LedgerTransaction> lastLocal = [];
+    Map<String, List<LedgerTransaction>> lastSyncedByLedger = {};
+
+    void emitCombined() {
+      final Map<String, LedgerTransaction> combinedMap = {};
+
+      for (final t in lastLocal) {
+        combinedMap[t.id] = t;
+      }
+
+      for (final txnsList in lastSyncedByLedger.values) {
+        for (final t in txnsList) {
+          combinedMap[t.id] = t;
+        }
+      }
+
+      final list = combinedMap.values.toList();
+      list.sort((a, b) => b.date.compareTo(a.date));
+      if (!controller.isClosed) {
+        controller.add(list);
+      }
+    }
+
+    StreamSubscription? sub1;
+    StreamSubscription? sub2;
+
+    controller.onListen = () {
+      sub1 = _txns.snapshots().listen((snap) {
+        lastLocal = snap.docs.map((d) => LedgerTransaction.fromMap(d.id, d.data())).toList();
+        emitCombined();
+      });
+
+      sub2 = _db
+          .collection('synced_ledgers')
+          .where('participantUids', arrayContains: _uid)
+          .snapshots()
+          .listen((syncedLedgerSnap) {
+        for (final doc in syncedLedgerSnap.docs) {
+          final String syncedId = doc.id;
+          doc.reference.collection('transactions').snapshots().listen((txnSnap) {
+            final List<LedgerTransaction> list = [];
+            for (final tDoc in txnSnap.docs) {
+              final data = tDoc.data();
+              final String txnId = tDoc.id;
+              final String senderUid = data['senderUid'] ?? '';
+              final double amount = (data['amount'] ?? 0.0).toDouble();
+              final String rawDir = data['direction'] ?? 'gave';
+              final String rawType = data['type'] ?? 'principal';
+
+              final isSender = senderUid == _uid;
+              final TxnDirection dir = isSender
+                  ? (rawDir == 'got' ? TxnDirection.got : TxnDirection.gave)
+                  : (rawDir == 'got' ? TxnDirection.gave : TxnDirection.got);
+
+              final txnDate = (data['date'] as Timestamp?)?.toDate() ?? DateTime.now();
+
+              list.add(LedgerTransaction(
+                id: txnId,
+                contactId: syncedId,
+                amount: amount,
+                direction: dir,
+                type: rawType == 'interest' ? TransactionType.interest : TransactionType.principal,
+                date: txnDate,
+                note: data['note'],
+                isLocked: data['isLocked'] == true,
+              ));
+            }
+            lastSyncedByLedger[syncedId] = list;
+            emitCombined();
+          });
+        }
+      });
+    };
+
+    controller.onCancel = () {
+      sub1?.cancel();
+      sub2?.cancel();
+      controller.close();
+    };
+
+    return controller.stream;
   }
 
   Stream<List<LedgerTransaction>> watchPendingReminders() {
@@ -658,7 +747,8 @@ class LedgerService {
     for (final c in contacts) {
       if (c.mode == ContactMode.bank) continue;
 
-      final bal = contactBalance(c, txnsByContact[c.id] ?? []);
+      final contactTxns = (txnsByContact[c.id] ?? []) + (c.linkedUid != null ? (txnsByContact[c.linkedUid!] ?? []) : []);
+      final bal = contactBalance(c, contactTxns);
       if (bal > 0) {
         toReceive += bal;
       } else if (bal < 0) {
@@ -675,7 +765,8 @@ class LedgerService {
   ) {
     final breakdown = <String, double>{};
     for (final c in contacts) {
-      final bal = contactBalance(c, txnsByContact[c.id] ?? []);
+      final contactTxns = (txnsByContact[c.id] ?? []) + (c.linkedUid != null ? (txnsByContact[c.linkedUid!] ?? []) : []);
+      final bal = contactBalance(c, contactTxns);
       if (bal != 0) {
         breakdown[c.name] = bal;
       }
@@ -687,7 +778,8 @@ class LedgerService {
     double total = 0;
     final banks = allContacts.where((c) => c.mode == ContactMode.bank).toList();
     for (final b in banks) {
-      total += contactBalance(b, txnsByContact[b.id] ?? []);
+      final contactTxns = (txnsByContact[b.id] ?? []) + (b.linkedUid != null ? (txnsByContact[b.linkedUid!] ?? []) : []);
+      total += contactBalance(b, contactTxns);
     }
     return total;
   }

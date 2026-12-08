@@ -624,18 +624,28 @@ class _TransactionListViewState extends State<_TransactionListView> {
                   onChanged: (v) => setState(() => _search = v),
                 ),
               ),
-              PopupMenuButton<TxnDirection?>(
+              PopupMenuButton<String>(
                 icon: Icon(Icons.filter_list, 
                   color: _directionFilter == null ? Colors.grey : AppColors.primary),
-                onSelected: (v) => setState(() => _directionFilter = v),
+                onSelected: (val) {
+                  setState(() {
+                    if (val == 'all') {
+                      _directionFilter = null;
+                    } else if (val == 'gave') {
+                      _directionFilter = TxnDirection.gave;
+                    } else if (val == 'got') {
+                      _directionFilter = TxnDirection.got;
+                    }
+                  });
+                },
                 itemBuilder: (context) => [
-                  PopupMenuItem(value: null, child: Text(l10n.all)),
+                  PopupMenuItem(value: 'all', child: Text(l10n.all)),
                   PopupMenuItem(
-                    value: TxnDirection.gave, 
+                    value: 'gave', 
                     child: Text(isBank ? l10n.withdraw : l10n.gave)
                   ),
                   PopupMenuItem(
-                    value: TxnDirection.got, 
+                    value: 'got', 
                     child: Text(isBank ? l10n.deposit : l10n.got)
                   ),
                 ],

@@ -369,7 +369,6 @@ Bill Text:
     return Scaffold(
       appBar: AppBar(
         title: const Text('Bulk Add Products'),
-        backgroundColor: AppColors.primary,
         bottom: TabBar(
           controller: _tabController,
           indicatorColor: Colors.white,

@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../models/fixed_deposit.dart';
 import '../services/fixed_deposit_service.dart';
 import '../utils/theme.dart';
+import '../widgets/feature_tutorial_dialog.dart';
 
 class FixedDepositScreen extends StatefulWidget {
   const FixedDepositScreen({super.key});
@@ -259,8 +260,26 @@ class _FixedDepositScreenState extends State<FixedDepositScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Bank FDs & Fixed Interest'),
-        backgroundColor: AppColors.primary,
         actions: [
+          IconButton(
+            icon: const Icon(Icons.help_outline),
+            tooltip: 'How to Use Bank FDs',
+            onPressed: () {
+              FeatureTutorialDialog.show(
+                context,
+                title: 'Bank FDs & Fixed Interest',
+                icon: Icons.account_balance_outlined,
+                color: AppColors.primary,
+                steps: [
+                  'Add fixed deposits with bank name, deposit amount, interest rate (% p.a.), and tenure.',
+                  'Choose compounding frequency: Yearly, Monthly, or Simple Interest.',
+                  'Track live portfolio growth with daily interest accumulation calculations.',
+                  'Monitor maturity dates and expected final maturity payouts.',
+                ],
+                tip: 'Use this tool for bank FDs, post office savings, or fixed-rate private loans!',
+              );
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.add),
             tooltip: 'Add FD',

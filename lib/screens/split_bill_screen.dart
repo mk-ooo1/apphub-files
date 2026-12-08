@@ -99,7 +99,6 @@ class _SplitBillScreenState extends State<SplitBillScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.splitBill),
-        backgroundColor: AppColors.primary,
       ),
       body: StreamBuilder<List<LedgerContact>>(
         stream: _service.watchContacts(),

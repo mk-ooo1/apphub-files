@@ -118,7 +118,6 @@ class _AddProductScreenState extends State<AddProductScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(_isEditing ? 'Edit Product' : 'Add New Product'),
-        backgroundColor: AppColors.primary,
       ),
       body: Form(
         key: _formKey,

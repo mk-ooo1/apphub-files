@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../models/purchase_list.dart';
 import '../services/purchase_list_service.dart';
 import '../utils/theme.dart';
+import '../widgets/feature_tutorial_dialog.dart';
 import 'purchase_list_detail_screen.dart';
 
 class PurchaseListsScreen extends StatefulWidget {
@@ -131,14 +132,29 @@ class _PurchaseListsScreenState extends State<PurchaseListsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-
     return Scaffold(
       appBar: AppBar(
         title: const Text('Bills & Purchase Lists'),
-        backgroundColor: AppColors.primary,
         actions: [
+          IconButton(
+            icon: const Icon(Icons.help_outline),
+            tooltip: 'How to Use Purchase Lists',
+            onPressed: () {
+              FeatureTutorialDialog.show(
+                context,
+                title: 'Bills & Purchase Lists',
+                icon: Icons.checklist_outlined,
+                color: AppColors.primary,
+                steps: [
+                  'Create grocery, shop restock, or utility bill checklists with estimated prices.',
+                  'Tap any list to add items and check them off as you buy or pay them.',
+                  'Confirm actual purchase price and quantity on-time when checking off items.',
+                  'Optionally auto-add checked purchase items directly into your Inventory stock!',
+                ],
+                tip: 'Categorize lists (Home, Bills, Purchase) to filter your restock and utility bills easily.',
+              );
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.playlist_add),
             tooltip: 'Create New List',

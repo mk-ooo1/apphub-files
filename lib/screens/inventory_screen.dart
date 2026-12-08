@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../models/product_stock.dart';
 import '../services/inventory_service.dart';
 import '../utils/theme.dart';
+import '../widgets/feature_tutorial_dialog.dart';
 import 'add_product_screen.dart';
 import 'bulk_import_screen.dart';
 
@@ -417,7 +418,6 @@ class _InventoryScreenState extends State<InventoryScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(_isSelectionMode ? '${_selectedProductIds.length} Selected' : 'Inventory & Stock'),
-        backgroundColor: AppColors.primary,
         leading: _isSelectionMode
             ? IconButton(
                 icon: const Icon(Icons.close),
@@ -437,6 +437,26 @@ class _InventoryScreenState extends State<InventoryScreen> {
               onPressed: _deleteSelectedProductsConfirm,
             ),
           ] else ...[
+            IconButton(
+              icon: const Icon(Icons.help_outline),
+              tooltip: 'How to Use Inventory',
+              onPressed: () {
+                FeatureTutorialDialog.show(
+                  context,
+                  title: 'Inventory & Stock',
+                  icon: Icons.inventory_2,
+                  color: AppColors.primary,
+                  steps: [
+                    'Add products with buy price, sell price, unit, and minimum stock alerts.',
+                    'Tap any product card for Quick Stock In (+) or Stock Out (-) adjustment.',
+                    'Traffic light cards automatically highlight Healthy (Green), Low Stock (Amber), and Out of Stock (Red) items.',
+                    'Use the Barcode Scanner icon (📷) in the search bar to scan SKUs.',
+                    'Long-press any product card or tap (⋮) > Multi-Select Delete for 1-tap bulk deletion.',
+                  ],
+                  tip: 'Use Bulk Import from top bar to import hundreds of products via CSV or Gemini AI bill photo!',
+                );
+              },
+            ),
             IconButton(
               icon: const Icon(Icons.file_upload_outlined),
               tooltip: 'Bulk Import Products',

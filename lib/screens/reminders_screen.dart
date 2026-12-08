@@ -5,6 +5,7 @@ import '../models/ledger_transaction.dart';
 import '../models/contact.dart';
 import '../services/ledger_service.dart';
 import '../utils/theme.dart';
+import '../widgets/feature_tutorial_dialog.dart';
 import 'add_transaction_screen.dart';
 
 class RemindersScreen extends StatelessWidget {
@@ -33,7 +34,30 @@ class RemindersScreen extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.activeReminders)),
+      appBar: AppBar(
+        title: Text(l10n.activeReminders),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.help_outline),
+            tooltip: 'How to Use Reminders',
+            onPressed: () {
+              FeatureTutorialDialog.show(
+                context,
+                title: 'Payment Alarms & Reminders',
+                icon: Icons.notifications_active_outlined,
+                color: AppColors.primary,
+                steps: [
+                  'Set payment reminders when adding or editing transactions for any contact.',
+                  'Choose exact date and alarm time for the notification alert.',
+                  'Set repeat frequency: Daily, Weekly, or Monthly for recurring rent or bills.',
+                  'Receive push notifications on your phone even when the app is closed!',
+                ],
+                tip: 'Read-Only users on 2-way synced accounts can also set personal payment alarms!',
+              );
+            },
+          ),
+        ],
+      ),
       body: StreamBuilder<List<LedgerContact>>(
         stream: service.watchContacts(),
         builder: (context, contactSnap) {
