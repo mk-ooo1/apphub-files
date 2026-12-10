@@ -1,7 +1,7 @@
 name: money_manage_app
 description: Personal & business money management — track gave/got, profit/loss, reminders, WhatsApp receipts.
 publish_to: 'none'
-version: 1.1.0+3
+version: 1.2.0+3
 
 environment:
   sdk: '>=3.1.0 <4.0.0'

@@ -222,21 +222,26 @@ class _BulkImportScreenState extends State<BulkImportScreen> with SingleTickerPr
 
   Future<List<ProductStock>> _callGeminiBillParser(String apiKey, String billText) async {
     final url = Uri.parse(
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$apiKey',
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=$apiKey',
     );
 
     const promptText = '''
-You are an expert supplier bill & invoice line item parser.
-Extract all product items from the following bill/invoice text into a strict JSON array.
-Each JSON object in the array MUST have these keys:
-- "name": string (product item name)
-- "quantity": number (quantity purchased)
-- "costPrice": number (unit purchase/cost price)
-- "sellingPrice": number (suggested retail selling price, e.g. costPrice * 1.20 if not specified)
+You are an expert Kirana shop, wholesaler, & supplier bill/invoice parser.
+Parse any bill, tax invoice, WhatsApp message, receipt, or handwritten note text into a strict JSON array of product items.
 
-Return ONLY valid JSON with no markdown formatting or extra text outside the JSON array.
+Each JSON item in the array MUST contain:
+- "name": string (clean product name)
+- "quantity": number (quantity purchased, default 1)
+- "unit": string ("Pcs", "Kg", "Ltr", "Box", "Pkt", "Gm", "Mtr", "Dozen")
+- "costPrice": number (unit buy/purchase cost price)
+- "sellingPrice": number (suggested retail selling price, e.g. costPrice * 1.20)
 
-Bill Text:
+Rules:
+1. Ignore invoice headers, shop names, tax/GST totals, and grand totals.
+2. If total cost is given for a quantity, calculate unit costPrice = (total / quantity).
+3. Return ONLY valid JSON with no markdown block or extra text outside the JSON array.
+
+Bill Content:
 ''';
 
     final body = jsonEncode({
@@ -267,8 +272,9 @@ Bill Text:
       final List<dynamic> jsonList = jsonDecode(rawJsonText);
 
       return jsonList.map((item) {
-        final name = item['name']?.toString() ?? 'Product';
+        final name = item['name']?.toString() ?? 'Product Item';
         final qty = (item['quantity'] ?? 1.0).toDouble();
+        final unit = item['unit']?.toString() ?? 'Pcs';
         final buyPrice = (item['costPrice'] ?? 0.0).toDouble();
         final sellPrice = (item['sellingPrice'] ?? (buyPrice * 1.2)).toDouble();
 
@@ -278,7 +284,7 @@ Bill Text:
           buyPrice: buyPrice,
           sellPrice: sellPrice > 0 ? sellPrice : buyPrice,
           quantity: qty,
-          unit: 'Pcs',
+          unit: unit,
           minStock: 5.0,
           updatedAt: DateTime.now(),
         );
@@ -292,46 +298,89 @@ Bill Text:
     final lines = raw.split(RegExp(r'\r?\n'));
     final List<ProductStock> list = [];
 
-    final lineRegex = RegExp(r'([A-Za-z0-9\s.-]+?)\s+(\d+(?:\.\d+)?)\s*(?:pcs|kg|ltr|box|pkt)?\s*@?\s*(?:rs|₹)?\s*(\d+(?:\.\d+)?)', caseSensitive: false);
-
     for (final line in lines) {
       final trimmed = line.trim();
       if (trimmed.isEmpty) continue;
 
-      final match = lineRegex.firstMatch(trimmed);
-      if (match != null) {
-        final name = match.group(1)?.trim() ?? 'Product';
-        final qty = double.tryParse(match.group(2) ?? '1') ?? 1.0;
-        final buyPrice = double.tryParse(match.group(3) ?? '0') ?? 0.0;
-        final sellPrice = (buyPrice * 1.2).roundToDouble(); // Auto 20% margin suggestion
-
-        list.add(
-          ProductStock(
-            id: '',
-            name: name,
-            buyPrice: buyPrice,
-            sellPrice: sellPrice > 0 ? sellPrice : buyPrice,
-            quantity: qty,
-            unit: 'Pcs',
-            minStock: 5.0,
-            updatedAt: DateTime.now(),
-          ),
-        );
-      } else {
-        // Fallback simple line parsing
-        list.add(
-          ProductStock(
-            id: '',
-            name: trimmed,
-            buyPrice: 0.0,
-            sellPrice: 0.0,
-            quantity: 1.0,
-            unit: 'Pcs',
-            minStock: 5.0,
-            updatedAt: DateTime.now(),
-          ),
-        );
+      final lower = trimmed.toLowerCase();
+      if (lower.contains('total') ||
+          lower.contains('subtotal') ||
+          lower.contains('tax') ||
+          lower.contains('gst') ||
+          lower.contains('thank you') ||
+          lower.contains('invoice') ||
+          lower.contains('date:')) {
+        continue;
       }
+
+      String name = 'Product Item';
+      double qty = 1.0;
+      double buyPrice = 0.0;
+      String unit = 'Pcs';
+
+      final unitMatch = RegExp(r'\b(kg|kilo|ltr|liter|litre|pcs|pc|box|pkt|packet|gm|grams|dozen|mtr|metre)\b', caseSensitive: false).firstMatch(trimmed);
+      if (unitMatch != null) {
+        final rawUnit = unitMatch.group(1)!.toLowerCase();
+        if (rawUnit.contains('kg') || rawUnit.contains('kilo')) {
+          unit = 'Kg';
+        } else if (rawUnit.contains('ltr') || rawUnit.contains('liter') || rawUnit.contains('litre')) {
+          unit = 'Ltr';
+        } else if (rawUnit.contains('box')) {
+          unit = 'Box';
+        } else if (rawUnit.contains('pkt') || rawUnit.contains('packet')) {
+          unit = 'Pkt';
+        } else if (rawUnit.contains('gm') || rawUnit.contains('gram')) {
+          unit = 'Gm';
+        } else if (rawUnit.contains('dozen')) {
+          unit = 'Dozen';
+        } else if (rawUnit.contains('mtr') || rawUnit.contains('metre')) {
+          unit = 'Mtr';
+        } else {
+          unit = 'Pcs';
+        }
+      }
+
+      final p1 = RegExp(r'^(\d+\.|\*|-)?\s*([A-Za-z0-9\s.-]+?)\s+(\d+(?:\.\d+)?)\s*(?:pcs|pc|kg|ltr|box|pkt|gm)?\s*[@x*-]?\s*(?:rs\.?|₹)?\s*(\d+(?:\.\d+)?)$', caseSensitive: false).firstMatch(trimmed);
+      final p2 = RegExp(r'^(\d+(?:\.\d+)?)\s*(?:pcs|pc|kg|ltr|box|pkt|gm)?\s+[x*]?\s*([A-Za-z0-9\s.-]+?)\s*(?:@|-|rs\.?|₹)\s*(\d+(?:\.\d+)?)$', caseSensitive: false).firstMatch(trimmed);
+      final p3 = RegExp(r'(?:item|name):\s*([^,]+)(?:,\s*qty:\s*(\d+(?:\.\d+)?))?(?:,\s*(?:price|rate|cost):\s*(\d+(?:\.\d+)?))?', caseSensitive: false).firstMatch(trimmed);
+
+      if (p1 != null) {
+        name = p1.group(2)?.trim() ?? 'Product';
+        qty = double.tryParse(p1.group(3) ?? '1') ?? 1.0;
+        buyPrice = double.tryParse(p1.group(4) ?? '0') ?? 0.0;
+      } else if (p2 != null) {
+        qty = double.tryParse(p2.group(1) ?? '1') ?? 1.0;
+        name = p2.group(2)?.trim() ?? 'Product';
+        buyPrice = double.tryParse(p2.group(3) ?? '0') ?? 0.0;
+      } else if (p3 != null) {
+        name = p3.group(1)?.trim() ?? 'Product';
+        qty = double.tryParse(p3.group(2) ?? '1') ?? 1.0;
+        buyPrice = double.tryParse(p3.group(3) ?? '0') ?? 0.0;
+      } else {
+        final numbers = RegExp(r'\d+(?:\.\d+)?').allMatches(trimmed).map((m) => m.group(0)!).toList();
+        if (numbers.isNotEmpty) {
+          buyPrice = double.tryParse(numbers.last) ?? 0.0;
+          name = trimmed.replaceAll(numbers.last, '').replaceAll(RegExp(r'[₹@*#-]+'), '').trim();
+          if (name.isEmpty) name = 'Product Item';
+        } else {
+          name = trimmed;
+        }
+      }
+
+      final sellPrice = (buyPrice * 1.20).roundToDouble();
+
+      list.add(
+        ProductStock(
+          id: '',
+          name: name,
+          buyPrice: buyPrice,
+          sellPrice: sellPrice > 0 ? sellPrice : buyPrice,
+          quantity: qty,
+          unit: unit,
+          minStock: 5.0,
+          updatedAt: DateTime.now(),
+        ),
+      );
     }
 
     setState(() {
@@ -446,6 +495,42 @@ Bill Text:
                     ),
                   ),
                 ],
+              ),
+            ],
+          ),
+        ),
+
+        // AI CSV Shortcut Pro Tip Banner
+        Container(
+          margin: const EdgeInsets.only(top: 12),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: Colors.amber.shade50,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Colors.amber.shade300, width: 1.2),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.auto_awesome, color: Colors.amber.shade900, size: 20),
+                  const SizedBox(width: 8),
+                  Text(
+                    '💡 AI Shortcut Pro Tip: Convert ANY Bill in 10 Secs!',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.amber.shade900),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                '1. Tap "Sample Template" above to download the CSV format.\n'
+                '2. Open any AI App (ChatGPT, Gemini, or Claude).\n'
+                '3. Upload the Sample Template file AND your original bill photo/text to the AI app.\n'
+                '4. Give this command to AI: "Convert my original bill into a CSV text matching this sample CSV template format."\n'
+                '5. Copy the generated CSV text from AI, paste it in the text box below, and tap "Parse CSV Rows"!\n'
+                '🎉 Your product list will be 100% ready instantly!',
+                style: TextStyle(fontSize: 11, height: 1.45, fontWeight: FontWeight.w500, color: Colors.black87),
               ),
             ],
           ),
