@@ -45,6 +45,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   String? _filter; // null = all, 'synced', 'personal', 'business'
   String _search = '';
   bool _hasCheckedBroadcast = false;
+  bool _dismissedBroadcastBanner = false;
 
   @override
   void initState() {
@@ -217,6 +218,62 @@ class _DashboardScreenState extends State<DashboardScreen> {
             onPressed: () {
               Navigator.pop(ctx);
             },
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showFullBroadcastDialog(BuildContext context, AdminConfig config, String msg) {
+    Color headerBg = Colors.blue.shade700;
+    IconData headerIcon = Icons.campaign;
+    String headerTitle = '📢 Admin Announcement';
+
+    if (config.broadcastSeverity == 'warning') {
+      headerBg = Colors.amber.shade900;
+      headerIcon = Icons.warning_amber_rounded;
+      headerTitle = '⚠️ Important Announcement';
+    } else if (config.broadcastSeverity == 'critical') {
+      headerBg = Colors.red.shade900;
+      headerIcon = Icons.error_outline;
+      headerTitle = '🚨 Critical Announcement';
+    }
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        titlePadding: EdgeInsets.zero,
+        title: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+          decoration: BoxDecoration(
+            color: headerBg,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+          ),
+          child: Row(
+            children: [
+              Icon(headerIcon, color: Colors.white, size: 26),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  headerTitle,
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
+                ),
+              ),
+            ],
+          ),
+        ),
+        content: SingleChildScrollView(
+          child: Text(
+            msg,
+            style: const TextStyle(fontSize: 14, height: 1.45, fontWeight: FontWeight.w500),
+          ),
+        ),
+        actions: [
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: headerBg),
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close'),
           ),
         ],
       ),
@@ -481,11 +538,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   stream: AdminService().watchConfig(),
                   builder: (context, snapshot) {
                     final config = snapshot.data;
-                    if (config == null || !config.isBroadcastActive) {
+                    if (_dismissedBroadcastBanner || config == null || !config.isBroadcastActive) {
                       return const SizedBox.shrink();
                     }
 
                     final msg = config.broadcastMessage.trim();
+                    if (msg.isEmpty) return const SizedBox.shrink();
 
                     Color bannerBg = Colors.blue.shade50;
                     Color borderColor = Colors.blue.shade300;
@@ -501,23 +559,51 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       iconColor = Colors.red.shade900;
                     }
 
+                    final isLongMsg = msg.length > 80 || msg.contains('\n');
+
                     return Container(
-                      margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                      padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
                       decoration: BoxDecoration(
                         color: bannerBg,
                         borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: borderColor, width: 1.5),
+                        border: Border.all(color: borderColor, width: 1.2),
                       ),
                       child: Row(
                         children: [
-                          Icon(Icons.campaign, color: iconColor, size: 22),
-                          const SizedBox(width: 10),
+                          Icon(Icons.campaign, color: iconColor, size: 20),
+                          const SizedBox(width: 8),
                           Expanded(
-                            child: Text(
-                              msg,
-                              style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: iconColor),
+                            child: GestureDetector(
+                              onTap: isLongMsg ? () => _showFullBroadcastDialog(context, config, msg) : null,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    msg,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: iconColor, height: 1.3),
+                                  ),
+                                  if (isLongMsg)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 2),
+                                      child: Text(
+                                        'Tap to read full announcement...',
+                                        style: TextStyle(fontSize: 10, color: iconColor, fontWeight: FontWeight.bold, decoration: TextDecoration.underline),
+                                      ),
+                                    ),
+                                ],
+                              ),
                             ),
+                          ),
+                          IconButton(
+                            icon: Icon(Icons.close, size: 16, color: iconColor),
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(),
+                            tooltip: 'Dismiss Announcement',
+                            onPressed: () => setState(() => _dismissedBroadcastBanner = true),
                           ),
                         ],
                       ),
