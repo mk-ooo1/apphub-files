@@ -40,7 +40,10 @@ class MoneyManageApp extends StatelessWidget {
     return MaterialApp(
       title: 'Money Manage',
       debugShowCheckedModeBanner: false,
-      theme: buildAppTheme(primaryColor: userPrefs.primaryColor),
+      theme: buildAppTheme(
+        primaryColor: userPrefs.primaryColor,
+        appBarTextColor: userPrefs.appBarTextColor,
+      ),
       locale: localeProvider.locale,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,

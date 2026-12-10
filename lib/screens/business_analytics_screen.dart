@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
 import '../models/business_cashflow.dart';
 import '../services/business_analytics_service.dart';
+import '../services/user_prefs_provider.dart';
 import '../utils/theme.dart';
 import '../widgets/feature_tutorial_dialog.dart';
 
@@ -321,6 +323,8 @@ class _BusinessAnalyticsScreenState extends State<BusinessAnalyticsScreen> {
   }
 
   Widget _buildGrowthTab(bool isDark) {
+    final userPrefs = Provider.of<UserPrefsProvider>(context);
+
     return StreamBuilder<List<CashflowEntry>>(
       stream: _service.watchCashflowEntries(),
       builder: (context, snapshot) {
@@ -375,17 +379,13 @@ class _BusinessAnalyticsScreenState extends State<BusinessAnalyticsScreen> {
               margin: const EdgeInsets.all(12),
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: isHealthy
-                      ? [const Color(0xFF0F5257), AppColors.primary, const Color(0xFF0B3C40)]
-                      : [Colors.red.shade900, Colors.red.shade700, Colors.red.shade900],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(20),
+                gradient: isHealthy
+                    ? userPrefs.heroGradient
+                    : LinearGradient(colors: [Colors.red.shade900, Colors.red.shade700]),
+                borderRadius: userPrefs.cardRadius,
                 boxShadow: [
                   BoxShadow(
-                    color: AppColors.primary.withValues(alpha: 0.3),
+                    color: userPrefs.primaryColor.withValues(alpha: 0.3),
                     blurRadius: 10,
                     spreadRadius: 2,
                   ),

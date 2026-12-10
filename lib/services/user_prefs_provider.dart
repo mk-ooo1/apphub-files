@@ -11,6 +11,11 @@ class UserPrefsProvider extends ChangeNotifier {
   static const String _pinnedContactsKey = 'pinned_contact_ids';
   static const String _appThemeKey = 'app_theme_color';
   static const String _customThemeHexKey = 'custom_theme_hex';
+  static const String _customSecondaryHexKey = 'custom_secondary_hex';
+  static const String _appBarTextHexKey = 'custom_appbar_text_hex';
+  static const String _cardTextHexKey = 'custom_card_text_hex';
+  static const String _cardStyleKey = 'custom_card_style';
+  static const String _borderRadiusKey = 'custom_border_radius';
 
   String _timezone = 'Asia/Kolkata';
   String _apiKey = '';
@@ -20,6 +25,12 @@ class UserPrefsProvider extends ChangeNotifier {
   String _layoutMode = 'auto'; // 'auto', 'mobile', 'desktop'
   String _appTheme = 'teal'; // 'teal', 'blue', 'purple', 'dark_slate', 'orange', 'green'
   int? _customThemeHex;
+  int? _customSecondaryHex;
+  int? _customAppBarTextHex;
+  int? _customCardTextHex;
+  String _cardStyle = 'gradient';
+  double _borderRadius = 16.0;
+
   List<String> _pinnedContactIds = [];
   bool _isLoaded = false;
 
@@ -34,6 +45,9 @@ class UserPrefsProvider extends ChangeNotifier {
   double get textScaleFactor => _textScaleFactor;
   String get layoutMode => _layoutMode;
   String get appTheme => _appTheme;
+  String get cardStyle => _cardStyle;
+  double get borderRadius => _borderRadius;
+  BorderRadius get cardRadius => BorderRadius.circular(_borderRadius);
   List<String> get pinnedContactIds => List.unmodifiable(_pinnedContactIds);
   bool get isLoaded => _isLoaded;
 
@@ -56,6 +70,36 @@ class UserPrefsProvider extends ChangeNotifier {
       default:
         return const Color(0xFF0F5257);
     }
+  }
+
+  Color get secondaryColor {
+    if (_customSecondaryHex != null) {
+      return Color(_customSecondaryHex!);
+    }
+    final primary = primaryColor;
+    return HSLColor.fromColor(primary).withLightness((HSLColor.fromColor(primary).lightness - 0.15).clamp(0.0, 1.0)).toColor();
+  }
+
+  Color get appBarTextColor {
+    if (_customAppBarTextHex != null && _appTheme.startsWith('custom_')) {
+      return Color(_customAppBarTextHex!);
+    }
+    return Colors.white;
+  }
+
+  Color get cardTextColor {
+    if (_customCardTextHex != null && _appTheme.startsWith('custom_')) {
+      return Color(_customCardTextHex!);
+    }
+    return Colors.white;
+  }
+
+  LinearGradient get heroGradient {
+    return LinearGradient(
+      colors: [primaryColor, secondaryColor],
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+    );
   }
 
   bool isContactPinned(String contactId) {
@@ -128,16 +172,44 @@ class UserPrefsProvider extends ChangeNotifier {
     await prefs.setString(_layoutModeKey, mode);
   }
 
-  Future<void> setAppTheme(String themeName, {int? customHex}) async {
+  Future<void> setAppTheme(
+    String themeName, {
+    int? customHex,
+    int? secondaryHex,
+    int? appBarTextHex,
+    int? cardTextHex,
+    String? cardStyle,
+    double? borderRadius,
+  }) async {
     _appTheme = themeName;
+    final prefs = await SharedPreferences.getInstance();
+
     if (customHex != null) {
       _customThemeHex = customHex;
-      final prefs = await SharedPreferences.getInstance();
       await prefs.setInt(_customThemeHexKey, customHex);
     }
-    notifyListeners();
+    if (secondaryHex != null) {
+      _customSecondaryHex = secondaryHex;
+      await prefs.setInt(_customSecondaryHexKey, secondaryHex);
+    }
+    if (appBarTextHex != null) {
+      _customAppBarTextHex = appBarTextHex;
+      await prefs.setInt(_appBarTextHexKey, appBarTextHex);
+    }
+    if (cardTextHex != null) {
+      _customCardTextHex = cardTextHex;
+      await prefs.setInt(_cardTextHexKey, cardTextHex);
+    }
+    if (cardStyle != null) {
+      _cardStyle = cardStyle;
+      await prefs.setString(_cardStyleKey, cardStyle);
+    }
+    if (borderRadius != null) {
+      _borderRadius = borderRadius;
+      await prefs.setDouble(_borderRadiusKey, borderRadius);
+    }
 
-    final prefs = await SharedPreferences.getInstance();
+    notifyListeners();
     await prefs.setString(_appThemeKey, themeName);
   }
 
@@ -151,6 +223,11 @@ class UserPrefsProvider extends ChangeNotifier {
     _layoutMode = prefs.getString(_layoutModeKey) ?? 'auto';
     _appTheme = prefs.getString(_appThemeKey) ?? 'teal';
     _customThemeHex = prefs.getInt(_customThemeHexKey);
+    _customSecondaryHex = prefs.getInt(_customSecondaryHexKey);
+    _customAppBarTextHex = prefs.getInt(_appBarTextHexKey);
+    _customCardTextHex = prefs.getInt(_cardTextHexKey);
+    _cardStyle = prefs.getString(_cardStyleKey) ?? 'gradient';
+    _borderRadius = prefs.getDouble(_borderRadiusKey) ?? 16.0;
     _pinnedContactIds = prefs.getStringList(_pinnedContactsKey) ?? [];
     _isLoaded = true;
     notifyListeners();

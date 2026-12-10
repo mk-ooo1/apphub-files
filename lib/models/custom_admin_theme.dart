@@ -5,18 +5,34 @@ class CustomAdminTheme {
   final String name;
   final int primaryColorHex;
   final int secondaryColorHex;
-  final String style; // 'gradient', 'solid', 'neon'
+  final int accentColorHex;
+  final int appBarTextColorHex; // Custom Header/AppBar Text Color
+  final int cardTextColorHex; // Custom Card/Hero Text Color
+  final String cardStyle; // 'gradient', 'glass', 'solid'
+  final double borderRadius; // 8.0, 16.0, 24.0
+  final String fontStyle; // 'inter', 'poppins', 'roboto'
 
   CustomAdminTheme({
     required this.id,
     required this.name,
     required this.primaryColorHex,
     int? secondaryColorHex,
-    this.style = 'gradient',
-  }) : secondaryColorHex = secondaryColorHex ?? primaryColorHex;
+    int? accentColorHex,
+    int? appBarTextColorHex,
+    int? cardTextColorHex,
+    this.cardStyle = 'gradient',
+    this.borderRadius = 16.0,
+    this.fontStyle = 'inter',
+  })  : secondaryColorHex = secondaryColorHex ?? primaryColorHex,
+        accentColorHex = accentColorHex ?? 0xFFFFD700,
+        appBarTextColorHex = appBarTextColorHex ?? 0xFFFFFFFF,
+        cardTextColorHex = cardTextColorHex ?? 0xFFFFFFFF;
 
   Color get primaryColor => Color(primaryColorHex);
   Color get secondaryColor => Color(secondaryColorHex);
+  Color get accentColor => Color(accentColorHex);
+  Color get appBarTextColor => Color(appBarTextColorHex);
+  Color get cardTextColor => Color(cardTextColorHex);
 
   LinearGradient get gradient => LinearGradient(
         colors: [primaryColor, secondaryColor],
@@ -30,7 +46,12 @@ class CustomAdminTheme {
       'name': name,
       'primaryColorHex': primaryColorHex,
       'secondaryColorHex': secondaryColorHex,
-      'style': style,
+      'accentColorHex': accentColorHex,
+      'appBarTextColorHex': appBarTextColorHex,
+      'cardTextColorHex': cardTextColorHex,
+      'cardStyle': cardStyle,
+      'borderRadius': borderRadius,
+      'fontStyle': fontStyle,
     };
   }
 
@@ -40,7 +61,12 @@ class CustomAdminTheme {
       name: map['name'] ?? 'Custom Theme',
       primaryColorHex: map['primaryColorHex'] ?? map['colorHex'] ?? 0xFF0F5257,
       secondaryColorHex: map['secondaryColorHex'] ?? map['colorHex'] ?? 0xFF0B3C40,
-      style: map['style'] ?? 'gradient',
+      accentColorHex: map['accentColorHex'] ?? 0xFFFFD700,
+      appBarTextColorHex: map['appBarTextColorHex'] ?? 0xFFFFFFFF,
+      cardTextColorHex: map['cardTextColorHex'] ?? 0xFFFFFFFF,
+      cardStyle: map['cardStyle'] ?? 'gradient',
+      borderRadius: (map['borderRadius'] ?? 16.0).toDouble(),
+      fontStyle: map['fontStyle'] ?? 'inter',
     );
   }
 }

@@ -8,6 +8,7 @@ import '../services/ledger_service.dart';
 import '../models/user_profile.dart';
 import '../models/subscription_plan.dart';
 import '../utils/theme.dart';
+import 'admin_theme_designer_screen.dart';
 
 class AdminPanelScreen extends StatefulWidget {
   final AdminConfig currentConfig;
@@ -931,6 +932,46 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          // Master Theme Designer Studio Banner
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [Colors.purple.shade900, Colors.indigo.shade800],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.palette_outlined, color: Colors.amber, size: 28),
+                const SizedBox(width: 12),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Master Theme Designer Studio', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
+                      Text('Design custom themes & live preview before publishing', style: TextStyle(color: Colors.white70, fontSize: 11)),
+                    ],
+                  ),
+                ),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(backgroundColor: Colors.amber.shade800, foregroundColor: Colors.white),
+                  icon: const Icon(Icons.open_in_new, size: 16),
+                  label: const Text('Open Studio'),
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => AdminThemeDesignerScreen(currentConfig: widget.currentConfig),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+
           const Text('Global Broadcast Announcement', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.grey)),
           const SizedBox(height: 12),
           TextFormField(

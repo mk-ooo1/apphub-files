@@ -8,7 +8,10 @@ class AppColors {
   static const bg = Color(0xFFF7F8FA);
 }
 
-ThemeData buildAppTheme({Color primaryColor = AppColors.primary}) {
+ThemeData buildAppTheme({
+  Color primaryColor = AppColors.primary,
+  Color appBarTextColor = Colors.white,
+}) {
   final base = ThemeData(
     useMaterial3: true,
     colorSchemeSeed: primaryColor,
@@ -18,12 +21,13 @@ ThemeData buildAppTheme({Color primaryColor = AppColors.primary}) {
     textTheme: GoogleFonts.interTextTheme(base.textTheme),
     appBarTheme: AppBarTheme(
       backgroundColor: primaryColor,
-      foregroundColor: Colors.white,
+      foregroundColor: appBarTextColor,
       elevation: 0,
       centerTitle: false,
     ),
     floatingActionButtonTheme: FloatingActionButtonThemeData(
       backgroundColor: primaryColor,
+      foregroundColor: appBarTextColor,
     ),
   );
 }

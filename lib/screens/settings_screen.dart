@@ -14,6 +14,7 @@ import '../utils/theme.dart';
 import 'legal_screen.dart';
 import 'pin_lock_screen.dart';
 import 'admin_panel_screen.dart';
+import 'display_settings_screen.dart';
 import '../services/security_service.dart';
 
 import '../models/user_profile.dart';
@@ -377,166 +378,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  void _showDisplaySettingsSheet(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => Consumer<UserPrefsProvider>(
-        builder: (ctx, prefs, _) {
-          final scale = prefs.textScaleFactor;
-          final mode = prefs.layoutMode;
-
-          return StreamBuilder<AdminConfig>(
-            stream: AdminService().watchConfig(),
-            builder: (context, configSnap) {
-              final customThemes = configSnap.data?.customThemes ?? [];
-
-              return SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Center(
-                        child: Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.shade400, borderRadius: BorderRadius.circular(2))),
-                      ),
-                      const SizedBox(height: 16),
-                      const Row(
-                        children: [
-                          Icon(Icons.palette_outlined, color: AppColors.primary),
-                          SizedBox(width: 8),
-                          Text('Display & Appearance Settings', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
-                        ],
-                      ),
-                      const SizedBox(height: 20),
-
-                      // App Theme Color Palette Section
-                      const Text('App Color Theme Palette:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                      const SizedBox(height: 8),
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            _buildColorThemeChip(prefs, 'Teal Emerald', 'teal', const Color(0xFF0F5257)),
-                            _buildColorThemeChip(prefs, 'Ocean Blue', 'blue', const Color(0xFF1E3A8A)),
-                            _buildColorThemeChip(prefs, 'Royal Purple', 'purple', const Color(0xFF5B21B6)),
-                            _buildColorThemeChip(prefs, 'Dark Slate', 'dark_slate', const Color(0xFF1F2937)),
-                            _buildColorThemeChip(prefs, 'Sunset Orange', 'orange', const Color(0xFFC2410C)),
-                            _buildColorThemeChip(prefs, 'Forest Green', 'green', const Color(0xFF15803D)),
-                            ...customThemes.map((ct) => _buildCustomAdminThemeChip(prefs, ct.name, 'custom_${ct.id}', ct.primaryColor, ct.primaryColorHex)),
-                          ],
-                        ),
-                      ),
-                      const Divider(height: 24),
-
-                      // Text Scaling Section
-                      const Text('Font Text Scaling Size:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                      const SizedBox(height: 8),
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            _buildScaleChip(prefs, 'Small', 0.85, scale),
-                            _buildScaleChip(prefs, 'Default (100%)', 1.0, scale),
-                            _buildScaleChip(prefs, 'Large', 1.15, scale),
-                            _buildScaleChip(prefs, 'Extra Large', 1.30, scale),
-                          ],
-                        ),
-                      ),
-                      const Divider(height: 28),
-
-                      // Layout Mode Section
-                      const Text('Layout & Device Mode:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                      const SizedBox(height: 8),
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            _buildLayoutChip(prefs, '🔄 Auto Responsive', 'auto', mode),
-                            _buildLayoutChip(prefs, '📱 Mobile Mode', 'mobile', mode),
-                            _buildLayoutChip(prefs, '💻 Desktop Mode', 'desktop', mode),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                    ],
-                  ),
-                ),
-              );
-            },
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildCustomAdminThemeChip(UserPrefsProvider prefs, String label, String themeKey, Color color, int colorHex) {
-    final isSel = prefs.appTheme == themeKey;
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: ChoiceChip(
-        avatar: CircleAvatar(backgroundColor: color, radius: 8),
-        label: Text('⭐ $label'),
-        selected: isSel,
-        selectedColor: color.withValues(alpha: 0.25),
-        labelStyle: TextStyle(color: isSel ? color : Colors.grey.shade800, fontWeight: isSel ? FontWeight.bold : FontWeight.normal),
-        onSelected: (selected) {
-          if (selected) prefs.setAppTheme(themeKey, customHex: colorHex);
-        },
-      ),
-    );
-  }
-
-  Widget _buildColorThemeChip(UserPrefsProvider prefs, String label, String themeKey, Color color) {
-    final isSel = prefs.appTheme == themeKey;
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: ChoiceChip(
-        avatar: CircleAvatar(backgroundColor: color, radius: 8),
-        label: Text(label),
-        selected: isSel,
-        selectedColor: color.withValues(alpha: 0.2),
-        labelStyle: TextStyle(color: isSel ? color : Colors.grey.shade800, fontWeight: isSel ? FontWeight.bold : FontWeight.normal),
-        onSelected: (selected) {
-          if (selected) prefs.setAppTheme(themeKey);
-        },
-      ),
-    );
-  }
-
-  Widget _buildScaleChip(UserPrefsProvider prefs, String label, double targetScale, double currentScale) {
-    final isSel = (currentScale - targetScale).abs() < 0.01;
-    return Padding(
-      padding: const EdgeInsets.only(right: 6),
-      child: ChoiceChip(
-        label: Text(label),
-        selected: isSel,
-        selectedColor: AppColors.primary.withValues(alpha: 0.15),
-        labelStyle: TextStyle(color: isSel ? AppColors.primary : Colors.grey.shade700, fontWeight: isSel ? FontWeight.bold : FontWeight.normal),
-        onSelected: (selected) {
-          if (selected) prefs.setTextScaleFactor(targetScale);
-        },
-      ),
-    );
-  }
-
-  Widget _buildLayoutChip(UserPrefsProvider prefs, String label, String targetMode, String currentMode) {
-    final isSel = currentMode == targetMode;
-    return Padding(
-      padding: const EdgeInsets.only(right: 6),
-      child: ChoiceChip(
-        label: Text(label),
-        selected: isSel,
-        selectedColor: AppColors.primary.withValues(alpha: 0.15),
-        labelStyle: TextStyle(color: isSel ? AppColors.primary : Colors.grey.shade700, fontWeight: isSel ? FontWeight.bold : FontWeight.normal),
-        onSelected: (selected) {
-          if (selected) prefs.setLayoutMode(targetMode);
-        },
-      ),
-    );
-  }
-
   void _showLanguagePicker(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final localeProvider = Provider.of<LocaleProvider>(context, listen: false);
@@ -887,7 +728,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 leading: Icon(Icons.palette_outlined, color: userPrefs.primaryColor),
                 title: const Text('Display & Appearance'),
                 subtitle: Text('Theme: $themeText • Font: $scaleText • Mode: $modeText'),
-                onTap: () => _showDisplaySettingsSheet(context),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const DisplaySettingsScreen()),
+                ),
               );
             },
           ),
