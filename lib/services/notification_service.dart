@@ -20,10 +20,8 @@ class NotificationService {
 
     try {
       tzdata.initializeTimeZones();
-      // Use user-defined or default timezone
       tz.setLocalLocation(tz.getLocation(timeZoneName));
 
-      // CHANGED: Using a vector icon in the 'drawable' folder (ic_notification)
       const androidInit = AndroidInitializationSettings('ic_notification');
       const iosInit = DarwinInitializationSettings(
         requestAlertPermission: true,
@@ -39,7 +37,6 @@ class NotificationService {
         },
       );
 
-      // Explicitly request permissions for Android 13+
       if (defaultTargetPlatform == TargetPlatform.android) {
         await _plugin
             .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
@@ -60,6 +57,38 @@ class NotificationService {
     return true;
   }
 
+  Future<void> showAdminAnnouncementNotification({
+    required String title,
+    required String body,
+  }) async {
+    await init();
+    final int id = (body.hashCode).abs();
+
+    await _plugin.show(
+      id,
+      title,
+      body,
+      const NotificationDetails(
+        android: AndroidNotificationDetails(
+          'money_manage_admin_announcements_v1',
+          'Admin Announcements',
+          channelDescription: 'Notifications for broadcast admin announcements & alerts',
+          importance: Importance.max,
+          priority: Priority.high,
+          enableVibration: true,
+          playSound: true,
+          icon: 'ic_notification',
+        ),
+        iOS: DarwinNotificationDetails(
+          presentAlert: true,
+          presentBadge: true,
+          presentSound: true,
+        ),
+      ),
+      payload: 'broadcast_announcement',
+    );
+  }
+
   Future<void> scheduleTransactionReminder({
     required String txnId,
     required String contactName,
@@ -70,12 +99,10 @@ class NotificationService {
   }) async {
     await init();
     
-    // Check and request exact alarm permission for Android 14+
     bool useExact = true;
     if (defaultTargetPlatform == TargetPlatform.android) {
       final status = await Permission.scheduleExactAlarm.status;
       if (status.isDenied || status.isPermanentlyDenied) {
-        // Attempt to request, but don't block if it fails or requires manual settings
         final result = await Permission.scheduleExactAlarm.request();
         useExact = result.isGranted;
       } else {
@@ -87,8 +114,6 @@ class NotificationService {
         ? AndroidScheduleMode.exactAllowWhileIdle 
         : AndroidScheduleMode.inexactAllowWhileIdle;
 
-    // SAFE ID: hashCode can be negative, which crashes Android notifications.
-    // .abs() ensures it's always positive.
     final int id = (txnId.hashCode).abs();
     
     final verb = direction == TxnDirection.gave ? 'collect from' : 'pay';
@@ -98,12 +123,11 @@ class NotificationService {
     DateTime scheduledDate = dateTime;
     final now = DateTime.now();
 
-    // Past date handling with 10s grace
     if (scheduledDate.isBefore(now)) {
       if (scheduledDate.isAfter(now.subtract(const Duration(seconds: 10)))) {
         scheduledDate = now.add(const Duration(seconds: 5));
       } else if (repeat == ReminderRepeat.none) {
-        return; // Too far in past
+        return;
       }
       
       if (repeat != ReminderRepeat.none) {
@@ -121,7 +145,6 @@ class NotificationService {
     if (repeat == ReminderRepeat.daily) matchComponents = DateTimeComponents.time;
     if (repeat == ReminderRepeat.weekly) matchComponents = DateTimeComponents.dayOfWeekAndTime;
     
-    // Schedule Main Reminder
     await _plugin.zonedSchedule(
       id,
       title,
@@ -134,21 +157,19 @@ class NotificationService {
       payload: txnId,
     );
 
-    // Immediate confirmation using default system sound
     await _plugin.show(
-      id + 1000000, // Large offset to avoid collision
+      id + 1000000,
       'Reminder Set Successfully',
       'Alert scheduled for: $contactName',
       _details(),
       payload: 'verified',
     );
 
-    // 30-min Advance Reminder
     if (repeat == ReminderRepeat.none) {
       final advanceTime = scheduledDate.subtract(const Duration(minutes: 30));
       if (advanceTime.isAfter(now)) {
         await _plugin.zonedSchedule(
-          id + 2000000, // Another distinct ID
+          id + 2000000,
           'Upcoming: $title',
           'In 30 minutes: $body',
           tz.TZDateTime.from(advanceTime, tz.local),
@@ -163,16 +184,14 @@ class NotificationService {
   NotificationDetails _details() {
     return const NotificationDetails(
       android: AndroidNotificationDetails(
-        'money_manage_reminders_final_v6', // Updated to v6 to apply custom sound
+        'money_manage_reminders_final_v6',
         'Money Reminders',
         channelDescription: 'Reminders for money to give or collect',
         importance: Importance.max,
         priority: Priority.max,
         enableVibration: true,
         playSound: true,
-        // CHANGED: Restoring custom sound 'reminder' from res/raw
         sound: RawResourceAndroidNotificationSound('reminder'),
-        // CHANGED: Using 'ic_notification' which is explicitly in the keep.xml
         icon: 'ic_notification',
       ),
       iOS: DarwinNotificationDetails(

@@ -4,12 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/subscription_plan.dart';
 import '../models/user_profile.dart';
 import '../services/admin_service.dart';
 import '../services/ledger_service.dart';
+import '../services/user_prefs_provider.dart';
 import '../utils/theme.dart';
 
 class SubscriptionScreen extends StatefulWidget {
@@ -423,6 +425,10 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
 class SubscriptionGate {
   static bool check(BuildContext context, UserProfile? profile) {
     if (profile != null && profile.isPremiumActive) {
+      return true;
+    }
+    final userPrefs = Provider.of<UserPrefsProvider>(context, listen: false);
+    if (userPrefs.cachedIsPremium) {
       return true;
     }
     SubscriptionScreen.show(context);

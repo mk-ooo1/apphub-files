@@ -14,6 +14,8 @@ class AdminConfig {
   final String adminWhatsApp;
   final String broadcastMessage;
   final String broadcastSeverity; // 'info', 'warning', 'critical'
+  final String broadcastScheduleType; // 'immediate', 'date_range', 'daily_time'
+  final String dailyTime; // e.g. "09:00"
   final DateTime? broadcastStart;
   final DateTime? broadcastEnd;
   final List<SubscriptionPlan> plans;
@@ -30,6 +32,8 @@ class AdminConfig {
     required this.adminWhatsApp,
     this.broadcastMessage = '',
     this.broadcastSeverity = 'info',
+    this.broadcastScheduleType = 'immediate',
+    this.dailyTime = '09:00',
     this.broadcastStart,
     this.broadcastEnd,
     required this.plans,
@@ -39,8 +43,12 @@ class AdminConfig {
   bool get isBroadcastActive {
     if (broadcastMessage.trim().isEmpty) return false;
     final now = DateTime.now();
-    if (broadcastStart != null && now.isBefore(broadcastStart!)) return false;
-    if (broadcastEnd != null && now.isAfter(broadcastEnd!)) return false;
+
+    if (broadcastScheduleType == 'date_range') {
+      if (broadcastStart != null && now.isBefore(broadcastStart!)) return false;
+      if (broadcastEnd != null && now.isAfter(broadcastEnd!)) return false;
+    }
+
     return true;
   }
 
@@ -56,6 +64,8 @@ class AdminConfig {
       adminWhatsApp: map['adminWhatsApp'] ?? '919876543210',
       broadcastMessage: map['broadcastMessage'] ?? '',
       broadcastSeverity: map['broadcastSeverity'] ?? 'info',
+      broadcastScheduleType: map['broadcastScheduleType'] ?? 'immediate',
+      dailyTime: map['dailyTime'] ?? '09:00',
       broadcastStart: (map['broadcastStart'] as Timestamp?)?.toDate(),
       broadcastEnd: (map['broadcastEnd'] as Timestamp?)?.toDate(),
       plans: map['plans'] != null
@@ -82,6 +92,8 @@ class AdminConfig {
       'adminWhatsApp': adminWhatsApp,
       'broadcastMessage': broadcastMessage,
       'broadcastSeverity': broadcastSeverity,
+      'broadcastScheduleType': broadcastScheduleType,
+      'dailyTime': dailyTime,
       'broadcastStart': broadcastStart != null ? Timestamp.fromDate(broadcastStart!) : null,
       'broadcastEnd': broadcastEnd != null ? Timestamp.fromDate(broadcastEnd!) : null,
       'plans': plans.map((p) => p.toMap()).toList(),

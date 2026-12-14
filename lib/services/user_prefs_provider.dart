@@ -16,6 +16,7 @@ class UserPrefsProvider extends ChangeNotifier {
   static const String _cardTextHexKey = 'custom_card_text_hex';
   static const String _cardStyleKey = 'custom_card_style';
   static const String _borderRadiusKey = 'custom_border_radius';
+  static const String _cachedIsPremiumKey = 'cached_is_premium';
 
   String _timezone = 'Asia/Kolkata';
   String _apiKey = '';
@@ -30,6 +31,7 @@ class UserPrefsProvider extends ChangeNotifier {
   int? _customCardTextHex;
   String _cardStyle = 'gradient';
   double _borderRadius = 16.0;
+  bool _cachedIsPremium = false;
 
   List<String> _pinnedContactIds = [];
   bool _isLoaded = false;
@@ -48,8 +50,18 @@ class UserPrefsProvider extends ChangeNotifier {
   String get cardStyle => _cardStyle;
   double get borderRadius => _borderRadius;
   BorderRadius get cardRadius => BorderRadius.circular(_borderRadius);
+  bool get cachedIsPremium => _cachedIsPremium;
   List<String> get pinnedContactIds => List.unmodifiable(_pinnedContactIds);
   bool get isLoaded => _isLoaded;
+
+  Future<void> setCachedIsPremium(bool isPremium) async {
+    if (_cachedIsPremium == isPremium) return;
+    _cachedIsPremium = isPremium;
+    notifyListeners();
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_cachedIsPremiumKey, isPremium);
+  }
 
   Color get primaryColor {
     if (_customThemeHex != null && _appTheme.startsWith('custom_')) {
@@ -228,6 +240,7 @@ class UserPrefsProvider extends ChangeNotifier {
     _customCardTextHex = prefs.getInt(_cardTextHexKey);
     _cardStyle = prefs.getString(_cardStyleKey) ?? 'gradient';
     _borderRadius = prefs.getDouble(_borderRadiusKey) ?? 16.0;
+    _cachedIsPremium = prefs.getBool(_cachedIsPremiumKey) ?? false;
     _pinnedContactIds = prefs.getStringList(_pinnedContactsKey) ?? [];
     _isLoaded = true;
     notifyListeners();

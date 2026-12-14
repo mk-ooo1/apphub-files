@@ -514,6 +514,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
       stream: _service.watchCurrentUserProfile(),
       builder: (context, profileSnap) {
         final profile = profileSnap.data;
+        final userPrefs = Provider.of<UserPrefsProvider>(context, listen: false);
+
+        final bool isPremium;
+        if (profileSnap.hasData && profile != null) {
+          isPremium = profile.isPremiumActive;
+          userPrefs.setCachedIsPremium(isPremium);
+        } else {
+          isPremium = userPrefs.cachedIsPremium;
+        }
 
         return DefaultTabController(
           length: 2,
@@ -629,7 +638,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
             floatingActionButton: Builder(builder: (context) {
               final tabController = DefaultTabController.of(context);
-              final isPremium = profile?.isPremiumActive == true;
 
               return ListenableBuilder(
                 listenable: tabController,
