@@ -262,17 +262,15 @@ class LedgerService {
   }
 
   Future<void> deleteContact(String contactId) async {
-    final syncedDocRef = _db.collection('synced_ledgers').doc(contactId);
-    final syncedSnap = await syncedDocRef.get();
+    final contactDoc = await _contacts.doc(contactId).get();
+    bool is2WaySynced = false;
 
-    if (syncedSnap.exists && syncedSnap.data() != null) {
-      final data = syncedSnap.data()!;
-      final String creatorUid = data['creatorUid'] ?? '';
-      final String syncPerm = data['syncPermission'] ?? 'both';
-      final bool enableSync = data['enableSync'] ?? true;
+    if (contactDoc.exists && contactDoc.data() != null) {
+      final contact = LedgerContact.fromMap(contactDoc.id, contactDoc.data()!);
+      is2WaySynced = contact.isLinked && contact.enableSync;
 
-      if (enableSync && syncPerm == 'creator_only' && creatorUid.isNotEmpty && creatorUid != _uid) {
-        throw Exception('ReadOnly: Only the account owner can delete this 2-way synced account.');
+      if (contact.isReadOnlyFor(_uid)) {
+        throw Exception('ReadOnly: Only the account owner can delete this account.');
       }
     }
 
@@ -283,16 +281,21 @@ class LedgerService {
       batch.delete(doc.reference);
     }
 
-    try {
-      if (syncedSnap.exists) {
-        final sharedTxns = await syncedDocRef.collection('transactions').get();
-        for (final doc in sharedTxns.docs) {
-          batch.delete(doc.reference);
+    // Only clean up shared synced_ledgers if contact is actually 2-way synced!
+    if (is2WaySynced) {
+      try {
+        final syncedDocRef = _db.collection('synced_ledgers').doc(contactId);
+        final syncedSnap = await syncedDocRef.get();
+        if (syncedSnap.exists) {
+          final sharedTxns = await syncedDocRef.collection('transactions').get();
+          for (final doc in sharedTxns.docs) {
+            batch.delete(doc.reference);
+          }
+          batch.delete(syncedDocRef);
         }
-        batch.delete(syncedDocRef);
+      } catch (e) {
+        debugPrint('Error deleting shared 2-way ledger: $e');
       }
-    } catch (e) {
-      debugPrint('Error deleting shared synced_ledger on contact delete: $e');
     }
 
     await batch.commit();

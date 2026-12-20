@@ -28,6 +28,7 @@ import 'fixed_deposit_screen.dart';
 import 'subscription_screen.dart';
 import 'business_analytics_screen.dart';
 import '../services/security_service.dart';
+import '../services/notification_service.dart';
 import '../models/user_profile.dart';
 import '../widgets/calculator_sheet.dart';
 
@@ -46,6 +47,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   String _search = '';
   bool _hasCheckedBroadcast = false;
   bool _dismissedBroadcastBanner = false;
+  String? _lastNotifiedBroadcastMsg;
 
   @override
   void initState() {
@@ -553,6 +555,26 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
                     final msg = config.broadcastMessage.trim();
                     if (msg.isEmpty) return const SizedBox.shrink();
+
+                    if (config.broadcastScheduleType == 'daily_time') {
+                      final parts = config.dailyTime.split(':');
+                      if (parts.length == 2) {
+                        final h = int.tryParse(parts[0]) ?? 9;
+                        final m = int.tryParse(parts[1]) ?? 0;
+                        NotificationService().scheduleDailyAdminAnnouncementNotification(
+                          title: '📢 Daily Announcement',
+                          body: msg,
+                          hour: h,
+                          minute: m,
+                        );
+                      }
+                    } else if (_lastNotifiedBroadcastMsg != msg) {
+                      _lastNotifiedBroadcastMsg = msg;
+                      NotificationService().showAdminAnnouncementNotification(
+                        title: '📢 Admin Announcement',
+                        body: msg,
+                      );
+                    }
 
                     Color bannerBg = Colors.blue.shade50;
                     Color borderColor = Colors.blue.shade300;

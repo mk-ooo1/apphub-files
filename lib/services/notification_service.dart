@@ -89,6 +89,65 @@ class NotificationService {
     );
   }
 
+  Future<void> scheduleDailyAdminAnnouncementNotification({
+    required String title,
+    required String body,
+    required int hour,
+    required int minute,
+  }) async {
+    await init();
+
+    final safeId = (body.hashCode).abs();
+    final now = DateTime.now();
+    var scheduledDate = DateTime(now.year, now.month, now.day, hour, minute);
+    if (scheduledDate.isBefore(now)) {
+      scheduledDate = scheduledDate.add(const Duration(days: 1));
+    }
+
+    bool useExact = true;
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      final status = await Permission.scheduleExactAlarm.status;
+      if (status.isDenied || status.isPermanentlyDenied) {
+        final result = await Permission.scheduleExactAlarm.request();
+        useExact = result.isGranted;
+      } else {
+        useExact = status.isGranted;
+      }
+    }
+
+    final scheduleMode = useExact
+        ? AndroidScheduleMode.exactAllowWhileIdle
+        : AndroidScheduleMode.inexactAllowWhileIdle;
+
+    await _plugin.zonedSchedule(
+      safeId,
+      title,
+      body,
+      tz.TZDateTime.from(scheduledDate, tz.local),
+      const NotificationDetails(
+        android: AndroidNotificationDetails(
+          'money_manage_daily_announcements_v1',
+          'Daily Admin Announcements',
+          channelDescription: 'Daily scheduled admin notifications & alerts',
+          importance: Importance.max,
+          priority: Priority.high,
+          enableVibration: true,
+          playSound: true,
+          icon: 'ic_notification',
+        ),
+        iOS: DarwinNotificationDetails(
+          presentAlert: true,
+          presentBadge: true,
+          presentSound: true,
+        ),
+      ),
+      androidScheduleMode: scheduleMode,
+      uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
+      matchDateTimeComponents: DateTimeComponents.time, // Daily recurring alarm!
+      payload: 'daily_broadcast_announcement',
+    );
+  }
+
   Future<void> scheduleTransactionReminder({
     required String txnId,
     required String contactName,

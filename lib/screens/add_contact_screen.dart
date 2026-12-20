@@ -23,7 +23,7 @@ class _AddContactScreenState extends State<AddContactScreen> {
       TextEditingController(text: (widget.existing?.openingBalance ?? 0).toString());
   late ContactMode _mode = widget.forcedMode ?? widget.existing?.mode ?? ContactMode.personal;
 
-  late bool _enableSync = widget.existing?.enableSync ?? true;
+  late bool _enableSync = widget.existing?.enableSync ?? false;
   late String _syncPermission = widget.existing?.syncPermission ?? 'both';
 
   bool _saving = false;
