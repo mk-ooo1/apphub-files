@@ -12,12 +12,20 @@ class AdminConfig {
   final String adminPassword;
   final String upiId;
   final String adminWhatsApp;
+
+  // 1. In-App Banner Announcement Settings
   final String broadcastMessage;
   final String broadcastSeverity; // 'info', 'warning', 'critical'
-  final String broadcastScheduleType; // 'immediate', 'date_range', 'daily_time'
-  final String dailyTime; // e.g. "09:00"
   final DateTime? broadcastStart;
   final DateTime? broadcastEnd;
+
+  // 2. Push Notification Campaign Settings (Separate Control & Schedule!)
+  final bool isPushNotificationEnabled;
+  final String notificationTitle;
+  final String notificationMessage;
+  final String notificationScheduleType; // 'immediate', 'daily_time'
+  final String notificationDailyTime; // e.g. "09:00"
+
   final List<SubscriptionPlan> plans;
   final List<CustomAdminTheme> customThemes;
 
@@ -32,10 +40,13 @@ class AdminConfig {
     required this.adminWhatsApp,
     this.broadcastMessage = '',
     this.broadcastSeverity = 'info',
-    this.broadcastScheduleType = 'immediate',
-    this.dailyTime = '09:00',
     this.broadcastStart,
     this.broadcastEnd,
+    this.isPushNotificationEnabled = false,
+    this.notificationTitle = '📢 App Notification',
+    this.notificationMessage = '',
+    this.notificationScheduleType = 'immediate',
+    this.notificationDailyTime = '09:00',
     required this.plans,
     this.customThemes = const [],
   });
@@ -43,13 +54,13 @@ class AdminConfig {
   bool get isBroadcastActive {
     if (broadcastMessage.trim().isEmpty) return false;
     final now = DateTime.now();
-
-    if (broadcastScheduleType == 'date_range') {
-      if (broadcastStart != null && now.isBefore(broadcastStart!)) return false;
-      if (broadcastEnd != null && now.isAfter(broadcastEnd!)) return false;
-    }
-
+    if (broadcastStart != null && now.isBefore(broadcastStart!)) return false;
+    if (broadcastEnd != null && now.isAfter(broadcastEnd!)) return false;
     return true;
+  }
+
+  bool get isPushNotificationActive {
+    return isPushNotificationEnabled && notificationMessage.trim().isNotEmpty;
   }
 
   factory AdminConfig.fromMap(Map<String, dynamic> map) {
@@ -64,10 +75,13 @@ class AdminConfig {
       adminWhatsApp: map['adminWhatsApp'] ?? '919876543210',
       broadcastMessage: map['broadcastMessage'] ?? '',
       broadcastSeverity: map['broadcastSeverity'] ?? 'info',
-      broadcastScheduleType: map['broadcastScheduleType'] ?? 'immediate',
-      dailyTime: map['dailyTime'] ?? '09:00',
       broadcastStart: (map['broadcastStart'] as Timestamp?)?.toDate(),
       broadcastEnd: (map['broadcastEnd'] as Timestamp?)?.toDate(),
+      isPushNotificationEnabled: map['isPushNotificationEnabled'] == true,
+      notificationTitle: map['notificationTitle'] ?? '📢 App Notification',
+      notificationMessage: map['notificationMessage'] ?? '',
+      notificationScheduleType: map['notificationScheduleType'] ?? 'immediate',
+      notificationDailyTime: map['notificationDailyTime'] ?? '09:00',
       plans: map['plans'] != null
           ? (map['plans'] as List).map((p) => SubscriptionPlan.fromMap(p)).toList()
           : [
@@ -92,10 +106,13 @@ class AdminConfig {
       'adminWhatsApp': adminWhatsApp,
       'broadcastMessage': broadcastMessage,
       'broadcastSeverity': broadcastSeverity,
-      'broadcastScheduleType': broadcastScheduleType,
-      'dailyTime': dailyTime,
       'broadcastStart': broadcastStart != null ? Timestamp.fromDate(broadcastStart!) : null,
       'broadcastEnd': broadcastEnd != null ? Timestamp.fromDate(broadcastEnd!) : null,
+      'isPushNotificationEnabled': isPushNotificationEnabled,
+      'notificationTitle': notificationTitle,
+      'notificationMessage': notificationMessage,
+      'notificationScheduleType': notificationScheduleType,
+      'notificationDailyTime': notificationDailyTime,
       'plans': plans.map((p) => p.toMap()).toList(),
       'customThemes': customThemes.map((t) => t.toMap()).toList(),
     };

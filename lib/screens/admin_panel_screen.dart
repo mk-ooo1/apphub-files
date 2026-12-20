@@ -28,15 +28,20 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
   late TextEditingController _upiCtrl;
   late TextEditingController _waCtrl;
   late TextEditingController _broadcastMsgCtrl;
+  late TextEditingController _notifTitleCtrl;
+  late TextEditingController _notifMsgCtrl;
   late List<SubscriptionPlan> _plans;
   late List<CustomAdminTheme> _customThemes;
 
   late bool _isForceUpdateEnabled = widget.currentConfig.isForceUpdateEnabled;
   String _broadcastSeverity = 'info';
-  String _broadcastScheduleType = 'immediate';
-  String _dailyTime = '09:00';
   DateTime? _broadcastStart;
   DateTime? _broadcastEnd;
+
+  late bool _isPushNotificationEnabled = widget.currentConfig.isPushNotificationEnabled;
+  String _notificationScheduleType = 'immediate';
+  String _notificationDailyTime = '09:00';
+
   String _userSearchQuery = '';
   String _userFilter = 'All'; // 'All', 'Premium', 'Lifetime', 'Pending'
 
@@ -55,10 +60,15 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     _waCtrl = TextEditingController(text: widget.currentConfig.adminWhatsApp);
     _broadcastMsgCtrl = TextEditingController(text: widget.currentConfig.broadcastMessage);
     _broadcastSeverity = widget.currentConfig.broadcastSeverity;
-    _broadcastScheduleType = widget.currentConfig.broadcastScheduleType;
-    _dailyTime = widget.currentConfig.dailyTime;
     _broadcastStart = widget.currentConfig.broadcastStart;
     _broadcastEnd = widget.currentConfig.broadcastEnd;
+
+    _isPushNotificationEnabled = widget.currentConfig.isPushNotificationEnabled;
+    _notifTitleCtrl = TextEditingController(text: widget.currentConfig.notificationTitle);
+    _notifMsgCtrl = TextEditingController(text: widget.currentConfig.notificationMessage);
+    _notificationScheduleType = widget.currentConfig.notificationScheduleType;
+    _notificationDailyTime = widget.currentConfig.notificationDailyTime;
+
     _plans = List.from(widget.currentConfig.plans);
     _customThemes = List.from(widget.currentConfig.customThemes);
   }
@@ -73,6 +83,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     _upiCtrl.dispose();
     _waCtrl.dispose();
     _broadcastMsgCtrl.dispose();
+    _notifTitleCtrl.dispose();
+    _notifMsgCtrl.dispose();
     super.dispose();
   }
 
@@ -92,10 +104,13 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
         adminWhatsApp: _waCtrl.text.trim(),
         broadcastMessage: _broadcastMsgCtrl.text.trim(),
         broadcastSeverity: _broadcastSeverity,
-        broadcastScheduleType: _broadcastScheduleType,
-        dailyTime: _dailyTime,
         broadcastStart: _broadcastStart,
         broadcastEnd: _broadcastEnd,
+        isPushNotificationEnabled: _isPushNotificationEnabled,
+        notificationTitle: _notifTitleCtrl.text.trim().isEmpty ? '📢 App Notification' : _notifTitleCtrl.text.trim(),
+        notificationMessage: _notifMsgCtrl.text.trim(),
+        notificationScheduleType: _notificationScheduleType,
+        notificationDailyTime: _notificationDailyTime,
         plans: _plans,
         customThemes: _customThemes,
       );
@@ -115,23 +130,6 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
-  }
-
-  Widget _buildScheduleChip(String label, String value) {
-    final isSel = _broadcastScheduleType == value;
-    return ChoiceChip(
-      label: Text(label),
-      selected: isSel,
-      selectedColor: Colors.red.shade100,
-      labelStyle: TextStyle(
-        fontSize: 12,
-        color: isSel ? Colors.red.shade900 : Colors.grey.shade700,
-        fontWeight: isSel ? FontWeight.bold : FontWeight.normal,
-      ),
-      onSelected: (selected) {
-        if (selected) setState(() => _broadcastScheduleType = value);
-      },
-    );
   }
 
   void _addPlan() {
@@ -995,12 +993,12 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
           ),
           const SizedBox(height: 20),
 
-          const Text('Global Broadcast Announcement', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.grey)),
+          const Text('1. 📢 In-App Banner Announcement', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.grey)),
           const SizedBox(height: 12),
           TextFormField(
             controller: _broadcastMsgCtrl,
             decoration: const InputDecoration(
-              labelText: 'Broadcast Alert Message (shown to all users)',
+              labelText: 'In-App Banner Message (shown inside app header)',
               hintText: 'e.g. System Maintenance tonight at 11 PM',
               border: OutlineInputBorder(),
             ),
@@ -1010,114 +1008,144 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
           DropdownButtonFormField<String>(
             initialValue: _broadcastSeverity,
             decoration: const InputDecoration(
-              labelText: 'Broadcast Severity',
+              labelText: 'Banner Severity Color',
               border: OutlineInputBorder(),
               isDense: true,
             ),
             items: const [
-              DropdownMenuItem(value: 'info', child: Text('Info (Blue Alert)')),
-              DropdownMenuItem(value: 'warning', child: Text('Warning (Amber Alert)')),
-              DropdownMenuItem(value: 'critical', child: Text('Critical (Red Alert)')),
+              DropdownMenuItem(value: 'info', child: Text('Info (Blue Banner)')),
+              DropdownMenuItem(value: 'warning', child: Text('Warning (Amber Banner)')),
+              DropdownMenuItem(value: 'critical', child: Text('Critical (Red Banner)')),
             ],
             onChanged: (val) {
               if (val != null) setState(() => _broadcastSeverity = val);
             },
           ),
           const SizedBox(height: 12),
-          const Text('Announcement Schedule & Delivery Mode:', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+          const Text('In-App Banner Schedule & Expiry:', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
           const SizedBox(height: 6),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                _buildScheduleChip('⚡ Immediate', 'immediate'),
-                const SizedBox(width: 6),
-                _buildScheduleChip('⏰ Daily Alarm Time', 'daily_time'),
-                const SizedBox(width: 6),
-                _buildScheduleChip('📅 Date Range', 'date_range'),
-              ],
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.play_circle_outline, size: 16),
+                  label: Text(_broadcastStart == null ? 'Start: Immediate' : 'Start: ${DateFormat("dd MMM, hh:mm a").format(_broadcastStart!)}', style: const TextStyle(fontSize: 11)),
+                  onPressed: () async {
+                    final date = await showDatePicker(
+                      context: context,
+                      initialDate: _broadcastStart ?? DateTime.now(),
+                      firstDate: DateTime(2020),
+                      lastDate: DateTime(2030),
+                    );
+                    if (date != null && mounted) {
+                      final time = await showTimePicker(
+                        context: context,
+                        initialTime: TimeOfDay.fromDateTime(_broadcastStart ?? DateTime.now()),
+                      );
+                      if (time != null) {
+                        setState(() {
+                          _broadcastStart = DateTime(date.year, date.month, date.day, time.hour, time.minute);
+                        });
+                      }
+                    }
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.timer_off_outlined, size: 16),
+                  label: Text(_broadcastEnd == null ? 'Expiry: No Limit' : 'Expiry: ${DateFormat("dd MMM, hh:mm a").format(_broadcastEnd!)}', style: const TextStyle(fontSize: 11)),
+                  onPressed: () async {
+                    final date = await showDatePicker(
+                      context: context,
+                      initialDate: _broadcastEnd ?? DateTime.now().add(const Duration(days: 1)),
+                      firstDate: DateTime(2020),
+                      lastDate: DateTime(2030),
+                    );
+                    if (date != null) {
+                      final time = await showTimePicker(
+                        context: context,
+                        initialTime: TimeOfDay.fromDateTime(_broadcastEnd ?? DateTime.now()),
+                      );
+                      if (time != null) {
+                        setState(() {
+                          _broadcastEnd = DateTime(date.year, date.month, date.day, time.hour, time.minute);
+                        });
+                      }
+                    }
+                  },
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 12),
+          const Divider(height: 32),
 
-          if (_broadcastScheduleType == 'daily_time') ...[
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.alarm, color: AppColors.primary),
-              title: const Text('Daily Announcement Time'),
-              subtitle: Text('Broadcasts push notification & banner daily at $_dailyTime', style: const TextStyle(fontWeight: FontWeight.bold)),
-              trailing: const Icon(Icons.edit_calendar),
-              onTap: () async {
-                final time = await showTimePicker(
-                  context: context,
-                  initialTime: const TimeOfDay(hour: 9, minute: 0),
-                );
-                if (time != null && mounted) {
-                  setState(() {
-                    _dailyTime = '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
-                  });
-                }
-              },
+          // 2. Mobile Push Notification Campaign Section
+          const Text('2. 🔔 Mobile Push Notification Campaign', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.grey)),
+          const SizedBox(height: 8),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Enable Mobile Push Notification Alert', style: TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: const Text('Pushes alerts directly to user phone status bar', style: TextStyle(fontSize: 12)),
+            value: _isPushNotificationEnabled,
+            onChanged: (val) => setState(() => _isPushNotificationEnabled = val),
+          ),
+          if (_isPushNotificationEnabled) ...[
+            const SizedBox(height: 10),
+            TextFormField(
+              controller: _notifTitleCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Push Notification Title',
+                hintText: 'e.g. 📢 Daily Payment Reminder',
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
             ),
-          ],
-
-          if (_broadcastScheduleType == 'date_range') ...[
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    icon: const Icon(Icons.play_circle_outline, size: 16),
-                    label: Text(_broadcastStart == null ? 'Start: Immediate' : 'Start: ${DateFormat("dd MMM, hh:mm a").format(_broadcastStart!)}', style: const TextStyle(fontSize: 11)),
-                    onPressed: () async {
-                      final date = await showDatePicker(
-                        context: context,
-                        initialDate: _broadcastStart ?? DateTime.now(),
-                        firstDate: DateTime(2020),
-                        lastDate: DateTime(2030),
-                      );
-                      if (date != null && mounted) {
-                        final time = await showTimePicker(
-                          context: context,
-                          initialTime: TimeOfDay.fromDateTime(_broadcastStart ?? DateTime.now()),
-                        );
-                        if (time != null) {
-                          setState(() {
-                            _broadcastStart = DateTime(date.year, date.month, date.day, time.hour, time.minute);
-                          });
-                        }
-                      }
-                    },
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    icon: const Icon(Icons.timer_off_outlined, size: 16),
-                    label: Text(_broadcastEnd == null ? 'Expiry: No Limit' : 'Expiry: ${DateFormat("dd MMM, hh:mm a").format(_broadcastEnd!)}', style: const TextStyle(fontSize: 11)),
-                    onPressed: () async {
-                      final date = await showDatePicker(
-                        context: context,
-                        initialDate: _broadcastEnd ?? DateTime.now().add(const Duration(days: 1)),
-                        firstDate: DateTime(2020),
-                        lastDate: DateTime(2030),
-                      );
-                      if (date != null) {
-                        final time = await showTimePicker(
-                          context: context,
-                          initialTime: TimeOfDay.fromDateTime(_broadcastEnd ?? DateTime.now()),
-                        );
-                        if (time != null) {
-                          setState(() {
-                            _broadcastEnd = DateTime(date.year, date.month, date.day, time.hour, time.minute);
-                          });
-                        }
-                      }
-                    },
-                  ),
-                ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _notifMsgCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Push Notification Message Body',
+                hintText: 'e.g. Don\'t forget to record your daily sales and settle cash drawer today!',
+                border: OutlineInputBorder(),
+              ),
+              maxLines: 2,
+            ),
+            const SizedBox(height: 12),
+            const Text('Delivery Mode:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 6),
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'immediate', label: Text('⚡ Immediate Alert'), icon: Icon(Icons.flash_on)),
+                ButtonSegment(value: 'daily_time', label: Text('⏰ Daily Alarm Time'), icon: Icon(Icons.access_time)),
               ],
+              selected: {_notificationScheduleType},
+              onSelectionChanged: (set) => setState(() => _notificationScheduleType = set.first),
             ),
+            if (_notificationScheduleType == 'daily_time') ...[
+              const SizedBox(height: 10),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.alarm, color: AppColors.primary),
+                title: const Text('Daily Push Notification Time'),
+                subtitle: Text('Fires daily alarm at $_notificationDailyTime on user\'s status bar', style: const TextStyle(fontWeight: FontWeight.bold)),
+                trailing: const Icon(Icons.edit_calendar),
+                onTap: () async {
+                  final time = await showTimePicker(
+                    context: context,
+                    initialTime: const TimeOfDay(hour: 9, minute: 0),
+                  );
+                  if (time != null && mounted) {
+                    setState(() {
+                      _notificationDailyTime = '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
+                    });
+                  }
+                },
+              ),
+            ],
           ],
+          const Divider(height: 32),
           const SizedBox(height: 6),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,

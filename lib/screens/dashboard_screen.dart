@@ -544,37 +544,46 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
             body: Column(
               children: [
-                // Live Streamed Active Global Broadcast Banner
+                // Live Streamed Active Global Broadcast Banner & Push Notifications
                 StreamBuilder<AdminConfig>(
                   stream: AdminService().watchConfig(),
                   builder: (context, snapshot) {
                     final config = snapshot.data;
-                    if (_dismissedBroadcastBanner || config == null || !config.isBroadcastActive) {
+                    if (config == null) return const SizedBox.shrink();
+
+                    // 1. Separate Push Notification Campaign Handler
+                    if (config.isPushNotificationActive) {
+                      final notifTitle = config.notificationTitle.trim();
+                      final notifMsg = config.notificationMessage.trim();
+
+                      if (config.notificationScheduleType == 'daily_time') {
+                        final parts = config.notificationDailyTime.split(':');
+                        if (parts.length == 2) {
+                          final h = int.tryParse(parts[0]) ?? 9;
+                          final m = int.tryParse(parts[1]) ?? 0;
+                          NotificationService().scheduleDailyAdminAnnouncementNotification(
+                            title: notifTitle.isEmpty ? '📢 App Notification' : notifTitle,
+                            body: notifMsg,
+                            hour: h,
+                            minute: m,
+                          );
+                        }
+                      } else if (_lastNotifiedBroadcastMsg != notifMsg) {
+                        _lastNotifiedBroadcastMsg = notifMsg;
+                        NotificationService().showAdminAnnouncementNotification(
+                          title: notifTitle.isEmpty ? '📢 App Notification' : notifTitle,
+                          body: notifMsg,
+                        );
+                      }
+                    }
+
+                    // 2. Separate In-App Banner Announcement Handler
+                    if (_dismissedBroadcastBanner || !config.isBroadcastActive) {
                       return const SizedBox.shrink();
                     }
 
                     final msg = config.broadcastMessage.trim();
                     if (msg.isEmpty) return const SizedBox.shrink();
-
-                    if (config.broadcastScheduleType == 'daily_time') {
-                      final parts = config.dailyTime.split(':');
-                      if (parts.length == 2) {
-                        final h = int.tryParse(parts[0]) ?? 9;
-                        final m = int.tryParse(parts[1]) ?? 0;
-                        NotificationService().scheduleDailyAdminAnnouncementNotification(
-                          title: '📢 Daily Announcement',
-                          body: msg,
-                          hour: h,
-                          minute: m,
-                        );
-                      }
-                    } else if (_lastNotifiedBroadcastMsg != msg) {
-                      _lastNotifiedBroadcastMsg = msg;
-                      NotificationService().showAdminAnnouncementNotification(
-                        title: '📢 Admin Announcement',
-                        body: msg,
-                      );
-                    }
 
                     Color bannerBg = Colors.blue.shade50;
                     Color borderColor = Colors.blue.shade300;
