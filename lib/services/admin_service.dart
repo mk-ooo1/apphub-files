@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import '../models/subscription_plan.dart';
 import '../models/custom_admin_theme.dart';
+import '../models/scheduled_push_notification.dart';
 
 class AdminConfig {
   final bool isForceUpdateEnabled;
@@ -19,12 +20,13 @@ class AdminConfig {
   final DateTime? broadcastStart;
   final DateTime? broadcastEnd;
 
-  // 2. Push Notification Campaign Settings (Separate Control & Schedule!)
+  // 2. Push Notification Campaign Settings (Multi-Message & Multi-Time Schedule!)
   final bool isPushNotificationEnabled;
   final String notificationTitle;
   final String notificationMessage;
   final String notificationScheduleType; // 'immediate', 'daily_time'
   final String notificationDailyTime; // e.g. "09:00"
+  final List<ScheduledPushNotification> scheduledPushNotifications;
 
   final List<SubscriptionPlan> plans;
   final List<CustomAdminTheme> customThemes;
@@ -47,6 +49,7 @@ class AdminConfig {
     this.notificationMessage = '',
     this.notificationScheduleType = 'immediate',
     this.notificationDailyTime = '09:00',
+    this.scheduledPushNotifications = const [],
     required this.plans,
     this.customThemes = const [],
   });
@@ -60,7 +63,8 @@ class AdminConfig {
   }
 
   bool get isPushNotificationActive {
-    return isPushNotificationEnabled && notificationMessage.trim().isNotEmpty;
+    return isPushNotificationEnabled &&
+        (notificationMessage.trim().isNotEmpty || scheduledPushNotifications.any((n) => n.isEnabled && n.body.trim().isNotEmpty));
   }
 
   factory AdminConfig.fromMap(Map<String, dynamic> map) {
@@ -82,6 +86,9 @@ class AdminConfig {
       notificationMessage: map['notificationMessage'] ?? '',
       notificationScheduleType: map['notificationScheduleType'] ?? 'immediate',
       notificationDailyTime: map['notificationDailyTime'] ?? '09:00',
+      scheduledPushNotifications: map['scheduledPushNotifications'] != null
+          ? (map['scheduledPushNotifications'] as List).map((n) => ScheduledPushNotification.fromMap(n)).toList()
+          : [],
       plans: map['plans'] != null
           ? (map['plans'] as List).map((p) => SubscriptionPlan.fromMap(p)).toList()
           : [
@@ -113,6 +120,7 @@ class AdminConfig {
       'notificationMessage': notificationMessage,
       'notificationScheduleType': notificationScheduleType,
       'notificationDailyTime': notificationDailyTime,
+      'scheduledPushNotifications': scheduledPushNotifications.map((n) => n.toMap()).toList(),
       'plans': plans.map((p) => p.toMap()).toList(),
       'customThemes': customThemes.map((t) => t.toMap()).toList(),
     };

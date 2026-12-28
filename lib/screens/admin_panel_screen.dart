@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 import '../models/custom_admin_theme.dart';
+import '../models/scheduled_push_notification.dart';
 import '../services/admin_service.dart';
 import '../services/ledger_service.dart';
 import '../models/user_profile.dart';
@@ -32,6 +33,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
   late TextEditingController _notifMsgCtrl;
   late List<SubscriptionPlan> _plans;
   late List<CustomAdminTheme> _customThemes;
+  late List<ScheduledPushNotification> _scheduledNotifs;
 
   late bool _isForceUpdateEnabled = widget.currentConfig.isForceUpdateEnabled;
   String _broadcastSeverity = 'info';
@@ -71,6 +73,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
 
     _plans = List.from(widget.currentConfig.plans);
     _customThemes = List.from(widget.currentConfig.customThemes);
+    _scheduledNotifs = List.from(widget.currentConfig.scheduledPushNotifications);
   }
 
   @override
@@ -111,6 +114,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
         notificationMessage: _notifMsgCtrl.text.trim(),
         notificationScheduleType: _notificationScheduleType,
         notificationDailyTime: _notificationDailyTime,
+        scheduledPushNotifications: _scheduledNotifs,
         plans: _plans,
         customThemes: _customThemes,
       );
@@ -130,6 +134,93 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  void _addScheduledNotifDialog() {
+    final titleCtrl = TextEditingController(text: '🌅 Morning Business Reminder');
+    final bodyCtrl = TextEditingController(text: 'Good morning! Record today\'s opening stock and counter sales.');
+    String selectedTime = '09:00';
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => AlertDialog(
+          title: const Row(
+            children: [
+              Icon(Icons.alarm_add, color: AppColors.primary),
+              SizedBox(width: 8),
+              Text('Add Push Notification Slot'),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: titleCtrl,
+                autofocus: true,
+                decoration: const InputDecoration(
+                  labelText: 'Notification Title',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: bodyCtrl,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'Notification Message Body *',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.access_time, color: AppColors.primary),
+                title: const Text('Daily Alarm Time'),
+                subtitle: Text('Fires daily alarm at $selectedTime', style: const TextStyle(fontWeight: FontWeight.bold)),
+                trailing: const Icon(Icons.edit_calendar),
+                onTap: () async {
+                  final time = await showTimePicker(
+                    context: context,
+                    initialTime: const TimeOfDay(hour: 9, minute: 0),
+                  );
+                  if (time != null) {
+                    setModalState(() {
+                      selectedTime = '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
+                    });
+                  }
+                },
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
+              onPressed: () {
+                final title = titleCtrl.text.trim();
+                final body = bodyCtrl.text.trim();
+                if (body.isEmpty) return;
+
+                setState(() {
+                  _scheduledNotifs.add(ScheduledPushNotification(
+                    id: const Uuid().v4(),
+                    title: title.isEmpty ? '📢 Notification' : title,
+                    body: body,
+                    dailyTime: selectedTime,
+                    isEnabled: true,
+                  ));
+                });
+                Navigator.pop(ctx);
+              },
+              child: const Text('Add Time Slot'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   void _addPlan() {
@@ -993,7 +1084,27 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
           ),
           const SizedBox(height: 20),
 
-          const Text('1. 📢 In-App Banner Announcement', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.grey)),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text('1. 📢 In-App Banner Announcement', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.grey)),
+              TextButton.icon(
+                icon: const Icon(Icons.restart_alt, size: 16, color: Colors.orange),
+                label: const Text('Reset Banner', style: TextStyle(color: Colors.orange, fontSize: 12, fontWeight: FontWeight.bold)),
+                onPressed: () {
+                  setState(() {
+                    _broadcastMsgCtrl.clear();
+                    _broadcastStart = null;
+                    _broadcastEnd = null;
+                    _broadcastSeverity = 'info';
+                  });
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Banner message & dates reset. Tap "Save & Broadcast" below to apply.')),
+                  );
+                },
+              ),
+            ],
+          ),
           const SizedBox(height: 12),
           TextFormField(
             controller: _broadcastMsgCtrl,
@@ -1082,7 +1193,28 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
           const Divider(height: 32),
 
           // 2. Mobile Push Notification Campaign Section
-          const Text('2. 🔔 Mobile Push Notification Campaign', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.grey)),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text('2. 🔔 Mobile Push Notification Campaign', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.grey)),
+              TextButton.icon(
+                icon: const Icon(Icons.notifications_off_outlined, size: 16, color: Colors.red),
+                label: const Text('Reset Push Alert', style: TextStyle(color: Colors.red, fontSize: 12, fontWeight: FontWeight.bold)),
+                onPressed: () {
+                  setState(() {
+                    _isPushNotificationEnabled = false;
+                    _notifTitleCtrl.clear();
+                    _notifMsgCtrl.clear();
+                    _notificationScheduleType = 'immediate';
+                    _notificationDailyTime = '09:00';
+                  });
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Push notifications disabled & reset. Tap "Save & Broadcast" below to apply.')),
+                  );
+                },
+              ),
+            ],
+          ),
           const SizedBox(height: 8),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
@@ -1128,7 +1260,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.alarm, color: AppColors.primary),
-                title: const Text('Daily Push Notification Time'),
+                title: const Text('Primary Daily Push Notification Time'),
                 subtitle: Text('Fires daily alarm at $_notificationDailyTime on user\'s status bar', style: const TextStyle(fontWeight: FontWeight.bold)),
                 trailing: const Icon(Icons.edit_calendar),
                 onTap: () async {
@@ -1143,6 +1275,35 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                   }
                 },
               ),
+              const SizedBox(height: 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text('Multi-Time Daily Alarm Slots:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                  TextButton.icon(
+                    onPressed: _addScheduledNotifDialog,
+                    icon: const Icon(Icons.add_alarm, size: 18),
+                    label: const Text('Add Time Slot', style: TextStyle(fontSize: 12)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              if (_scheduledNotifs.isEmpty)
+                const Text('No additional time slots. (e.g. Add 09:00 AM Morning & 07:00 PM Evening messages)', style: TextStyle(fontSize: 11, color: Colors.grey)),
+
+              ..._scheduledNotifs.map((n) => Card(
+                    margin: const EdgeInsets.only(bottom: 6),
+                    child: ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                      leading: const Icon(Icons.alarm, color: AppColors.primary),
+                      title: Text('${n.title} (${n.dailyTime})', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                      subtitle: Text(n.body, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11)),
+                      trailing: IconButton(
+                        icon: const Icon(Icons.delete, color: Colors.red, size: 18),
+                        onPressed: () => setState(() => _scheduledNotifs.remove(n)),
+                      ),
+                    ),
+                  )),
             ],
           ],
           const Divider(height: 32),

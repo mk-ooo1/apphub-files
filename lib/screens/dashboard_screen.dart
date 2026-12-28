@@ -10,6 +10,7 @@ import 'package:money_manage_app/l10n/app_localizations.dart';
 import '../models/contact.dart';
 import '../models/ledger_transaction.dart';
 import '../services/admin_service.dart';
+import '../models/scheduled_push_notification.dart';
 import '../services/ledger_service.dart';
 import '../services/user_prefs_provider.dart';
 import '../utils/theme.dart';
@@ -557,24 +558,31 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       final notifMsg = config.notificationMessage.trim();
 
                       if (config.notificationScheduleType == 'daily_time') {
-                        final parts = config.notificationDailyTime.split(':');
-                        if (parts.length == 2) {
-                          final h = int.tryParse(parts[0]) ?? 9;
-                          final m = int.tryParse(parts[1]) ?? 0;
-                          NotificationService().scheduleDailyAdminAnnouncementNotification(
+                        final List<ScheduledPushNotification> allScheduledSlots = [];
+
+                        if (notifMsg.isNotEmpty) {
+                          allScheduledSlots.add(ScheduledPushNotification(
+                            id: 'primary',
                             title: notifTitle.isEmpty ? '📢 App Notification' : notifTitle,
                             body: notifMsg,
-                            hour: h,
-                            minute: m,
-                          );
+                            dailyTime: config.notificationDailyTime,
+                            isEnabled: true,
+                          ));
                         }
-                      } else if (_lastNotifiedBroadcastMsg != notifMsg) {
+
+                        allScheduledSlots.addAll(config.scheduledPushNotifications);
+
+                        NotificationService().scheduleMultipleDailyAdminNotifications(allScheduledSlots);
+                      } else if (_lastNotifiedBroadcastMsg != notifMsg && notifMsg.isNotEmpty) {
                         _lastNotifiedBroadcastMsg = notifMsg;
                         NotificationService().showAdminAnnouncementNotification(
                           title: notifTitle.isEmpty ? '📢 App Notification' : notifTitle,
                           body: notifMsg,
                         );
                       }
+                    } else {
+                      // Cancel and clear all admin announcement notifications when reset / disabled!
+                      NotificationService().cancelAdminAnnouncementNotifications();
                     }
 
                     // 2. Separate In-App Banner Announcement Handler

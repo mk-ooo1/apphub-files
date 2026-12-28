@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 import '../models/contact.dart';
 import '../models/ledger_transaction.dart';
 import '../models/user_profile.dart';
+import 'notification_service.dart';
 
 /// Central data access layer with 2-Way Shared Live Ledger Synchronization.
 class LedgerService {
@@ -278,23 +279,37 @@ class LedgerService {
     batch.delete(_contacts.doc(contactId));
     final txns = await _txns.where('contactId', isEqualTo: contactId).get();
     for (final doc in txns.docs) {
+      try {
+        await NotificationService().cancelReminder(doc.id.hashCode);
+      } catch (_) {}
       batch.delete(doc.reference);
     }
 
-    // Only clean up shared synced_ledgers if contact is actually 2-way synced!
     if (is2WaySynced) {
       try {
         final syncedDocRef = _db.collection('synced_ledgers').doc(contactId);
         final syncedSnap = await syncedDocRef.get();
-        if (syncedSnap.exists) {
+        if (syncedSnap.exists && syncedSnap.data() != null) {
+          final data = syncedSnap.data()!;
+          final List participants = data['participantUids'] ?? [];
+
           final sharedTxns = await syncedDocRef.collection('transactions').get();
           for (final doc in sharedTxns.docs) {
+            try {
+              await NotificationService().cancelReminder(doc.id.hashCode);
+            } catch (_) {}
             batch.delete(doc.reference);
           }
+
           batch.delete(syncedDocRef);
+
+          for (final partUid in participants) {
+            final userContactRef = _db.collection('users').doc(partUid.toString()).collection('contacts').doc(contactId);
+            batch.delete(userContactRef);
+          }
         }
       } catch (e) {
-        debugPrint('Error deleting shared 2-way ledger: $e');
+        debugPrint('Error deleting shared 2-way ledger and participant copies: $e');
       }
     }
 
@@ -413,7 +428,23 @@ class LedgerService {
     }
 
     final id = t.id.isNotEmpty ? t.id : _uuid.v4();
-    await _txns.doc(id).set(t.toMap());
+    final txnWithSender = LedgerTransaction(
+      id: id,
+      contactId: t.contactId,
+      amount: t.amount,
+      direction: t.direction,
+      type: t.type,
+      note: t.note,
+      date: t.date,
+      reminderAt: t.reminderAt,
+      reminderRepeat: t.reminderRepeat,
+      reminderFired: t.reminderFired,
+      photoUrl: t.photoUrl,
+      isLocked: t.isLocked,
+      senderUid: t.senderUid ?? _uid,
+    );
+
+    await _txns.doc(id).set(txnWithSender.toMap());
 
     try {
       final syncedId = t.contactId;
@@ -450,6 +481,13 @@ class LedgerService {
       }
     }
 
+    // Cancel old reminder alarm if reminder date was changed or removed!
+    if (t.reminderAt == null || t.reminderRepeat == ReminderRepeat.none) {
+      try {
+        await NotificationService().cancelReminder(t.id.hashCode);
+      } catch (_) {}
+    }
+
     await _txns.doc(t.id).update(t.toMap());
 
     try {
@@ -475,10 +513,20 @@ class LedgerService {
   }
 
   Future<void> deleteTransaction(String id) async {
+    // Automatically cancel scheduled notification alarms in OS!
+    try {
+      await NotificationService().cancelReminder(id.hashCode);
+    } catch (_) {}
+
     try {
       final txnDoc = await _txns.doc(id).get();
       if (txnDoc.exists && txnDoc.data() != null) {
         final txn = LedgerTransaction.fromMap(txnDoc.id, txnDoc.data()!);
+
+        if (!txn.canDelete(_uid)) {
+          throw Exception('🔒 Action Blocked: You can only delete transaction entries created by yourself.');
+        }
+
         final contactDoc = await _contacts.doc(txn.contactId).get();
         if (contactDoc.exists && contactDoc.data() != null) {
           final contact = LedgerContact.fromMap(contactDoc.id, contactDoc.data()!);
@@ -496,6 +544,9 @@ class LedgerService {
         }
       }
     } catch (e) {
+      if (e.toString().contains('Action Blocked') || e.toString().contains('ReadOnly')) {
+        rethrow;
+      }
       debugPrint('Error deleting shared 2-way transaction: $e');
     }
 
@@ -513,6 +564,9 @@ class LedgerService {
         if (collName == 'contacts') {
           final txns = await doc.reference.collection('transactions').get();
           for (final tDoc in txns.docs) {
+            try {
+              await NotificationService().cancelReminder(tDoc.id.hashCode);
+            } catch (_) {}
             batch.delete(tDoc.reference);
           }
         }
@@ -561,6 +615,7 @@ class LedgerService {
           date: txnDate,
           note: data['note'],
           isLocked: data['isLocked'] == true,
+          senderUid: senderUid,
         );
       }
 
@@ -669,6 +724,7 @@ class LedgerService {
                 date: txnDate,
                 note: data['note'],
                 isLocked: data['isLocked'] == true,
+                senderUid: senderUid,
               ));
             }
             lastSyncedByLedger[syncedId] = list;
@@ -688,21 +744,17 @@ class LedgerService {
   }
 
   Stream<List<LedgerTransaction>> watchPendingReminders() {
-    return _txns
-        .where('reminderAt', isNull: false)
-        .snapshots()
-        .map((snap) {
-          final list = snap.docs.map((d) => LedgerTransaction.fromMap(d.id, d.data())).toList();
+    return watchAllTransactions().map((allTxns) {
+      final filtered = allTxns.where((t) {
+        if (t.reminderAt == null) return false;
+        if (t.reminderRepeat != ReminderRepeat.none) return true;
+        // Include reminders scheduled for future or past within 1 day grace
+        return t.reminderAt!.isAfter(DateTime.now().subtract(const Duration(days: 1)));
+      }).toList();
 
-          final filtered = list.where((t) {
-            if (t.reminderAt == null) return false;
-            if (t.reminderRepeat != ReminderRepeat.none) return true;
-            return t.reminderAt!.isAfter(DateTime.now());
-          }).toList();
-
-          filtered.sort((a, b) => a.reminderAt!.compareTo(b.reminderAt!));
-          return filtered;
-        });
+      filtered.sort((a, b) => a.reminderAt!.compareTo(b.reminderAt!));
+      return filtered;
+    });
   }
 
   // ---------- Balance / profit-loss math ----------

@@ -62,7 +62,7 @@ class RemindersScreen extends StatelessWidget {
         stream: service.watchContacts(),
         builder: (context, contactSnap) {
           if (!contactSnap.hasData) return const Center(child: CircularProgressIndicator());
-          final contacts = {for (var c in contactSnap.data!) c.id: c};
+          final allContactsList = contactSnap.data!;
 
           return StreamBuilder<List<LedgerTransaction>>(
             stream: service.watchPendingReminders(),
@@ -96,8 +96,16 @@ class RemindersScreen extends StatelessWidget {
                 itemCount: txns.length,
                 itemBuilder: (context, i) {
                   final t = txns[i];
-                  final contact = contacts[t.contactId];
-                  if (contact == null) return const SizedBox.shrink();
+                  final contact = allContactsList.firstWhere(
+                    (c) => c.id == t.contactId || c.linkedUid == t.contactId,
+                    orElse: () => LedgerContact(
+                      id: t.contactId,
+                      name: 'Contact',
+                      phone: '',
+                      mode: ContactMode.personal,
+                      createdAt: DateTime.now(),
+                    ),
+                  );
 
                   final isGave = t.direction == TxnDirection.gave;
                   final nextDue = _getNextDueDate(t.reminderAt!, t.reminderRepeat);
@@ -162,7 +170,7 @@ class RemindersScreen extends StatelessWidget {
                                 fontWeight: FontWeight.bold,
                                 color: isGave ? AppColors.gave : AppColors.got,
                               )),
-                          Text(isGave ? 'Collect' : 'Pay', // Could add l10n key
+                          Text(isGave ? 'Collect' : 'Pay',
                             style: TextStyle(fontSize: 10, color: Colors.grey.shade600, fontWeight: FontWeight.w500)),
                         ],
                       ),

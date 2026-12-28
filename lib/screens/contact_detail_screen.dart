@@ -41,15 +41,35 @@ class _ContactDetailScreenState extends State<ContactDetailScreen> {
     );
   }
 
-  Future<void> _deleteTxn(String id) async {
+  Future<void> _deleteTxn(LedgerTransaction txn) async {
     final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
+
+    if (!txn.canDelete(currentUid)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('🔒 Action Blocked: You can only delete transaction entries created by yourself.'),
+          backgroundColor: Colors.orange,
+        ),
+      );
+      return;
+    }
+
     if (widget.contact.isReadOnlyFor(currentUid)) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('🔒 Read-Only: Only the account owner (${widget.contact.name}) can delete entries.')),
       );
       return;
     }
-    await _service.deleteTransaction(id);
+
+    try {
+      await _service.deleteTransaction(txn.id);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString().replaceAll('Exception: ', ''))),
+        );
+      }
+    }
   }
 
   Future<void> _exportLedger(List<LedgerTransaction> txns, bool isPdf) async {
@@ -514,7 +534,7 @@ class _TransactionListView extends StatefulWidget {
   final LedgerContact contact;
   final ContactBreakdown breakdown;
   final Map<String, double> runningAfter;
-  final Function(String) onDelete;
+  final Function(LedgerTransaction) onDelete;
   final Function(LedgerTransaction, double) onShare;
   final String title;
   final _TabType tabType;
@@ -697,7 +717,7 @@ class _TransactionListViewState extends State<_TransactionListView> {
                         padding: const EdgeInsets.only(right: 20),
                         child: const Icon(Icons.delete, color: Colors.white),
                       ),
-                      onDismissed: (_) => widget.onDelete(t.id),
+                      onDismissed: (_) => widget.onDelete(t),
                       child: ListTile(
                         onTap: () => Navigator.push(
                           context,

@@ -19,6 +19,7 @@ class LedgerTransaction {
   final bool reminderFired;
   final String? photoUrl;
   final bool isLocked;
+  final String? senderUid; // UID of user who created this transaction entry
 
   LedgerTransaction({
     required this.id,
@@ -33,9 +34,15 @@ class LedgerTransaction {
     this.reminderFired = false,
     this.photoUrl,
     this.isLocked = false,
+    this.senderUid,
   });
 
   double get signedAmount => direction == TxnDirection.gave ? amount : -amount;
+
+  bool canDelete(String currentUid) {
+    if (senderUid == null || senderUid!.isEmpty) return true; // Local non-synced transaction
+    return senderUid == currentUid;
+  }
 
   Map<String, dynamic> toMap() => {
         'contactId': contactId,
@@ -49,6 +56,7 @@ class LedgerTransaction {
         'reminderFired': reminderFired,
         'photoUrl': photoUrl,
         'isLocked': isLocked,
+        'senderUid': senderUid,
       };
 
   factory LedgerTransaction.fromMap(String id, Map<String, dynamic> map) {
@@ -71,6 +79,7 @@ class LedgerTransaction {
       reminderFired: map['reminderFired'] ?? false,
       photoUrl: map['photoUrl'],
       isLocked: map['isLocked'] ?? false,
+      senderUid: map['senderUid'],
     );
   }
 }

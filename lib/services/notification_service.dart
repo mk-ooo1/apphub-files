@@ -5,6 +5,7 @@ import 'package:timezone/timezone.dart' as tz;
 import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:permission_handler/permission_handler.dart';
 import '../models/ledger_transaction.dart';
+import '../models/scheduled_push_notification.dart';
 
 class NotificationService {
   static final NotificationService _instance = NotificationService._internal();
@@ -13,6 +14,9 @@ class NotificationService {
 
   final _plugin = FlutterLocalNotificationsPlugin();
   Completer<void>? _initCompleter;
+
+  static const int adminInstantNotifId = 888888;
+  static const int adminDailyNotifId = 888889;
 
   Future<void> init({String timeZoneName = 'Asia/Kolkata'}) async {
     if (_initCompleter != null) return _initCompleter!.future;
@@ -57,15 +61,22 @@ class NotificationService {
     return true;
   }
 
+  Future<void> cancelAdminAnnouncementNotifications() async {
+    await init();
+    await _plugin.cancel(adminInstantNotifId);
+    for (int i = 0; i < 10; i++) {
+      await _plugin.cancel(adminDailyNotifId + i);
+    }
+  }
+
   Future<void> showAdminAnnouncementNotification({
     required String title,
     required String body,
   }) async {
     await init();
-    final int id = (body.hashCode).abs();
 
     await _plugin.show(
-      id,
+      adminInstantNotifId,
       title,
       body,
       const NotificationDetails(
@@ -97,7 +108,6 @@ class NotificationService {
   }) async {
     await init();
 
-    final safeId = (body.hashCode).abs();
     final now = DateTime.now();
     var scheduledDate = DateTime(now.year, now.month, now.day, hour, minute);
     if (scheduledDate.isBefore(now)) {
@@ -120,7 +130,7 @@ class NotificationService {
         : AndroidScheduleMode.inexactAllowWhileIdle;
 
     await _plugin.zonedSchedule(
-      safeId,
+      adminDailyNotifId,
       title,
       body,
       tz.TZDateTime.from(scheduledDate, tz.local),
@@ -146,6 +156,78 @@ class NotificationService {
       matchDateTimeComponents: DateTimeComponents.time, // Daily recurring alarm!
       payload: 'daily_broadcast_announcement',
     );
+  }
+
+  Future<void> scheduleMultipleDailyAdminNotifications(List<ScheduledPushNotification> notifications) async {
+    await init();
+
+    // Cancel existing admin daily alarm slots (IDs 888889 to 888899)
+    for (int i = 0; i < 10; i++) {
+      await _plugin.cancel(adminDailyNotifId + i);
+    }
+
+    int slotIdx = 0;
+    for (final notif in notifications) {
+      if (!notif.isEnabled || notif.body.trim().isEmpty) continue;
+
+      final parts = notif.dailyTime.split(':');
+      if (parts.length != 2) continue;
+
+      final h = int.tryParse(parts[0]) ?? 9;
+      final m = int.tryParse(parts[1]) ?? 0;
+
+      final now = DateTime.now();
+      var scheduledDate = DateTime(now.year, now.month, now.day, h, m);
+      if (scheduledDate.isBefore(now)) {
+        scheduledDate = scheduledDate.add(const Duration(days: 1));
+      }
+
+      bool useExact = true;
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        final status = await Permission.scheduleExactAlarm.status;
+        if (status.isDenied || status.isPermanentlyDenied) {
+          final result = await Permission.scheduleExactAlarm.request();
+          useExact = result.isGranted;
+        } else {
+          useExact = status.isGranted;
+        }
+      }
+
+      final scheduleMode = useExact
+          ? AndroidScheduleMode.exactAllowWhileIdle
+          : AndroidScheduleMode.inexactAllowWhileIdle;
+
+      final int notifId = adminDailyNotifId + slotIdx;
+      slotIdx++;
+
+      await _plugin.zonedSchedule(
+        notifId,
+        notif.title.trim().isEmpty ? '📢 App Notification' : notif.title.trim(),
+        notif.body.trim(),
+        tz.TZDateTime.from(scheduledDate, tz.local),
+        const NotificationDetails(
+          android: AndroidNotificationDetails(
+            'money_manage_daily_announcements_v1',
+            'Daily Admin Announcements',
+            channelDescription: 'Daily scheduled admin notifications & alerts',
+            importance: Importance.max,
+            priority: Priority.high,
+            enableVibration: true,
+            playSound: true,
+            icon: 'ic_notification',
+          ),
+          iOS: DarwinNotificationDetails(
+            presentAlert: true,
+            presentBadge: true,
+            presentSound: true,
+          ),
+        ),
+        androidScheduleMode: scheduleMode,
+        uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
+        matchDateTimeComponents: DateTimeComponents.time,
+        payload: 'daily_broadcast_announcement',
+      );
+    }
   }
 
   Future<void> scheduleTransactionReminder({
