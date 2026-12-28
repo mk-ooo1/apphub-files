@@ -69,6 +69,11 @@ class NotificationService {
     }
   }
 
+  Future<void> cancelAllNotifications() async {
+    await init();
+    await _plugin.cancelAll();
+  }
+
   Future<void> showAdminAnnouncementNotification({
     required String title,
     required String body,

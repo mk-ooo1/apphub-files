@@ -264,18 +264,42 @@ class LedgerService {
 
   Future<void> deleteContact(String contactId) async {
     final contactDoc = await _contacts.doc(contactId).get();
+    String? linkedUid;
+    String? creatorUid;
     bool is2WaySynced = false;
 
     if (contactDoc.exists && contactDoc.data() != null) {
       final contact = LedgerContact.fromMap(contactDoc.id, contactDoc.data()!);
       is2WaySynced = contact.isLinked && contact.enableSync;
+      linkedUid = contact.linkedUid;
+      creatorUid = contact.creatorUid;
 
       if (contact.isReadOnlyFor(_uid)) {
-        throw Exception('ReadOnly: Only the account owner can delete this account.');
+        throw Exception('ReadOnly: Only the account owner can delete this 2-way synced account.');
+      }
+    }
+
+    final syncedDocRef = _db.collection('synced_ledgers').doc(contactId);
+    final syncedSnap = await syncedDocRef.get();
+
+    if (syncedSnap.exists && syncedSnap.data() != null) {
+      is2WaySynced = true;
+      final sData = syncedSnap.data()!;
+      creatorUid ??= sData['creatorUid'];
+      final List participants = sData['participantUids'] ?? [];
+      if (linkedUid == null && participants.isNotEmpty) {
+        linkedUid = participants.firstWhere((id) => id != _uid, orElse: () => '').toString();
+      }
+
+      final bool enableSync = sData['enableSync'] ?? true;
+      final String syncPerm = sData['syncPermission'] ?? 'both';
+      if (enableSync && syncPerm == 'creator_only' && creatorUid != null && creatorUid != _uid) {
+        throw Exception('ReadOnly: Only the account owner can delete this 2-way synced account.');
       }
     }
 
     final batch = _db.batch();
+
     batch.delete(_contacts.doc(contactId));
     final txns = await _txns.where('contactId', isEqualTo: contactId).get();
     for (final doc in txns.docs) {
@@ -285,27 +309,29 @@ class LedgerService {
       batch.delete(doc.reference);
     }
 
-    if (is2WaySynced) {
+    if (is2WaySynced && syncedSnap.exists) {
       try {
-        final syncedDocRef = _db.collection('synced_ledgers').doc(contactId);
-        final syncedSnap = await syncedDocRef.get();
-        if (syncedSnap.exists && syncedSnap.data() != null) {
-          final data = syncedSnap.data()!;
-          final List participants = data['participantUids'] ?? [];
+        final sData = syncedSnap.data() ?? {};
+        final List participants = sData['participantUids'] ?? [];
 
-          final sharedTxns = await syncedDocRef.collection('transactions').get();
-          for (final doc in sharedTxns.docs) {
-            try {
-              await NotificationService().cancelReminder(doc.id.hashCode);
-            } catch (_) {}
-            batch.delete(doc.reference);
-          }
+        final sharedTxns = await syncedDocRef.collection('transactions').get();
+        for (final doc in sharedTxns.docs) {
+          try {
+            await NotificationService().cancelReminder(doc.id.hashCode);
+          } catch (_) {}
+          batch.delete(doc.reference);
+        }
 
-          batch.delete(syncedDocRef);
+        batch.delete(syncedDocRef);
 
-          for (final partUid in participants) {
-            final userContactRef = _db.collection('users').doc(partUid.toString()).collection('contacts').doc(contactId);
-            batch.delete(userContactRef);
+        for (final partUid in participants) {
+          final pStr = partUid.toString();
+          final partContactRef = _db.collection('users').doc(pStr).collection('contacts').doc(contactId);
+          batch.delete(partContactRef);
+
+          final partTxns = await _db.collection('users').doc(pStr).collection('transactions').where('contactId', isEqualTo: contactId).get();
+          for (final tDoc in partTxns.docs) {
+            batch.delete(tDoc.reference);
           }
         }
       } catch (e) {
@@ -362,7 +388,7 @@ class LedgerService {
             creatorUid: data['creatorUid'],
           );
         } else {
-          final otherName = userNames[_uid] ?? userNames[otherUid] ?? 'Synced Contact';
+          final otherName = userNames[otherUid] ?? 'Synced Contact';
           final otherPhone = userPhones[otherUid] ?? '';
           combinedMap[syncedId] = LedgerContact(
             id: syncedId,
@@ -481,7 +507,6 @@ class LedgerService {
       }
     }
 
-    // Cancel old reminder alarm if reminder date was changed or removed!
     if (t.reminderAt == null || t.reminderRepeat == ReminderRepeat.none) {
       try {
         await NotificationService().cancelReminder(t.id.hashCode);
@@ -513,7 +538,6 @@ class LedgerService {
   }
 
   Future<void> deleteTransaction(String id) async {
-    // Automatically cancel scheduled notification alarms in OS!
     try {
       await NotificationService().cancelReminder(id.hashCode);
     } catch (_) {}
@@ -555,24 +579,40 @@ class LedgerService {
 
   Future<void> deleteAllUserData() async {
     final userDoc = _db.collection('users').doc(_uid);
-    final collections = ['contacts', 'products', 'stock_logs', 'purchase_lists', 'fixed_deposits'];
+    final collections = [
+      'contacts',
+      'transactions',
+      'products',
+      'stock_logs',
+      'purchase_lists',
+      'fixed_deposits',
+      'cashflow',
+      'daybooks',
+    ];
 
     for (final collName in collections) {
-      final snap = await userDoc.collection(collName).get();
-      final batch = _db.batch();
-      for (final doc in snap.docs) {
-        if (collName == 'contacts') {
-          final txns = await doc.reference.collection('transactions').get();
-          for (final tDoc in txns.docs) {
-            try {
-              await NotificationService().cancelReminder(tDoc.id.hashCode);
-            } catch (_) {}
-            batch.delete(tDoc.reference);
+      try {
+        final snap = await userDoc.collection(collName).get();
+        final batch = _db.batch();
+        for (final doc in snap.docs) {
+          if (collName == 'contacts') {
+            final txns = await doc.reference.collection('transactions').get();
+            for (final tDoc in txns.docs) {
+              batch.delete(tDoc.reference);
+            }
           }
+          batch.delete(doc.reference);
         }
-        batch.delete(doc.reference);
+        await batch.commit();
+      } catch (e) {
+        debugPrint('Error purging $collName subcollection: $e');
       }
-      await batch.commit();
+    }
+
+    try {
+      await NotificationService().cancelAllNotifications();
+    } catch (e) {
+      debugPrint('Error canceling all notifications on clear data: $e');
     }
   }
 
@@ -748,7 +788,6 @@ class LedgerService {
       final filtered = allTxns.where((t) {
         if (t.reminderAt == null) return false;
         if (t.reminderRepeat != ReminderRepeat.none) return true;
-        // Include reminders scheduled for future or past within 1 day grace
         return t.reminderAt!.isAfter(DateTime.now().subtract(const Duration(days: 1)));
       }).toList();
 
