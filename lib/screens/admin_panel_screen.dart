@@ -1,15 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:intl/intl.dart';
-import 'package:uuid/uuid.dart';
-import '../models/custom_admin_theme.dart';
-import '../models/scheduled_push_notification.dart';
 import '../services/admin_service.dart';
 import '../services/ledger_service.dart';
 import '../models/user_profile.dart';
-import '../models/subscription_plan.dart';
 import '../utils/theme.dart';
 import 'admin_theme_designer_screen.dart';
+import 'admin_banner_screen.dart';
+import 'admin_push_notification_screen.dart';
+import 'admin_app_update_screen.dart';
+import 'admin_subscription_plans_screen.dart';
+import 'admin_security_screen.dart';
 
 class AdminPanelScreen extends StatefulWidget {
   final AdminConfig currentConfig;
@@ -20,472 +21,8 @@ class AdminPanelScreen extends StatefulWidget {
 }
 
 class _AdminPanelScreenState extends State<AdminPanelScreen> {
-  final _formKey = GlobalKey<FormState>();
-  late TextEditingController _msgCtrl;
-  late TextEditingController _urlCtrl;
-  late TextEditingController _versionCtrl;
-  late TextEditingController _adminEmailCtrl;
-  late TextEditingController _pwdCtrl;
-  late TextEditingController _upiCtrl;
-  late TextEditingController _waCtrl;
-  late TextEditingController _broadcastMsgCtrl;
-  late TextEditingController _notifTitleCtrl;
-  late TextEditingController _notifMsgCtrl;
-  late List<SubscriptionPlan> _plans;
-  late List<CustomAdminTheme> _customThemes;
-  late List<ScheduledPushNotification> _scheduledNotifs;
-
-  late bool _isForceUpdateEnabled = widget.currentConfig.isForceUpdateEnabled;
-  String _broadcastSeverity = 'info';
-  DateTime? _broadcastStart;
-  DateTime? _broadcastEnd;
-
-  late bool _isPushNotificationEnabled = widget.currentConfig.isPushNotificationEnabled;
-  String _notificationScheduleType = 'immediate';
-  String _notificationDailyTime = '09:00';
-
   String _userSearchQuery = '';
   String _userFilter = 'All'; // 'All', 'Premium', 'Lifetime', 'Pending'
-
-  bool _saving = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _isForceUpdateEnabled = widget.currentConfig.isForceUpdateEnabled;
-    _msgCtrl = TextEditingController(text: widget.currentConfig.updateMessage);
-    _urlCtrl = TextEditingController(text: widget.currentConfig.updateUrl);
-    _versionCtrl = TextEditingController(text: widget.currentConfig.targetVersion);
-    _adminEmailCtrl = TextEditingController(text: widget.currentConfig.adminEmail);
-    _pwdCtrl = TextEditingController(text: widget.currentConfig.adminPassword);
-    _upiCtrl = TextEditingController(text: widget.currentConfig.upiId);
-    _waCtrl = TextEditingController(text: widget.currentConfig.adminWhatsApp);
-    _broadcastMsgCtrl = TextEditingController(text: widget.currentConfig.broadcastMessage);
-    _broadcastSeverity = widget.currentConfig.broadcastSeverity;
-    _broadcastStart = widget.currentConfig.broadcastStart;
-    _broadcastEnd = widget.currentConfig.broadcastEnd;
-
-    _isPushNotificationEnabled = widget.currentConfig.isPushNotificationEnabled;
-    _notifTitleCtrl = TextEditingController(text: widget.currentConfig.notificationTitle);
-    _notifMsgCtrl = TextEditingController(text: widget.currentConfig.notificationMessage);
-    _notificationScheduleType = widget.currentConfig.notificationScheduleType;
-    _notificationDailyTime = widget.currentConfig.notificationDailyTime;
-
-    _plans = List.from(widget.currentConfig.plans);
-    _customThemes = List.from(widget.currentConfig.customThemes);
-    _scheduledNotifs = List.from(widget.currentConfig.scheduledPushNotifications);
-  }
-
-  @override
-  void dispose() {
-    _msgCtrl.dispose();
-    _urlCtrl.dispose();
-    _versionCtrl.dispose();
-    _adminEmailCtrl.dispose();
-    _pwdCtrl.dispose();
-    _upiCtrl.dispose();
-    _waCtrl.dispose();
-    _broadcastMsgCtrl.dispose();
-    _notifTitleCtrl.dispose();
-    _notifMsgCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _saveConfig() async {
-    if (!_formKey.currentState!.validate()) return;
-
-    setState(() => _saving = true);
-    try {
-      final newConfig = AdminConfig(
-        isForceUpdateEnabled: _isForceUpdateEnabled,
-        targetVersion: _versionCtrl.text.trim().isEmpty ? '1.0.0' : _versionCtrl.text.trim(),
-        updateMessage: _msgCtrl.text.trim(),
-        updateUrl: _urlCtrl.text.trim(),
-        adminEmail: _adminEmailCtrl.text.trim().isEmpty ? 'bg00998835@gmail.com' : _adminEmailCtrl.text.trim(),
-        adminPassword: _pwdCtrl.text.trim(),
-        upiId: _upiCtrl.text.trim(),
-        adminWhatsApp: _waCtrl.text.trim(),
-        broadcastMessage: _broadcastMsgCtrl.text.trim(),
-        broadcastSeverity: _broadcastSeverity,
-        broadcastStart: _broadcastStart,
-        broadcastEnd: _broadcastEnd,
-        isPushNotificationEnabled: _isPushNotificationEnabled,
-        notificationTitle: _notifTitleCtrl.text.trim().isEmpty ? '📢 App Notification' : _notifTitleCtrl.text.trim(),
-        notificationMessage: _notifMsgCtrl.text.trim(),
-        notificationScheduleType: _notificationScheduleType,
-        notificationDailyTime: _notificationDailyTime,
-        scheduledPushNotifications: _scheduledNotifs,
-        plans: _plans,
-        customThemes: _customThemes,
-      );
-      await AdminService().updateConfig(newConfig);
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('App configuration updated globally.')),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to update config: $e')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-  }
-
-  void _addScheduledNotifDialog() {
-    final titleCtrl = TextEditingController(text: '🌅 Morning Business Reminder');
-    final bodyCtrl = TextEditingController(text: 'Good morning! Record today\'s opening stock and counter sales.');
-    String selectedTime = '09:00';
-
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) => AlertDialog(
-          title: const Row(
-            children: [
-              Icon(Icons.alarm_add, color: AppColors.primary),
-              SizedBox(width: 8),
-              Text('Add Push Notification Slot'),
-            ],
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              TextField(
-                controller: titleCtrl,
-                autofocus: true,
-                decoration: const InputDecoration(
-                  labelText: 'Notification Title',
-                  border: OutlineInputBorder(),
-                  isDense: true,
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: bodyCtrl,
-                maxLines: 2,
-                decoration: const InputDecoration(
-                  labelText: 'Notification Message Body *',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 12),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.access_time, color: AppColors.primary),
-                title: const Text('Daily Alarm Time'),
-                subtitle: Text('Fires daily alarm at $selectedTime', style: const TextStyle(fontWeight: FontWeight.bold)),
-                trailing: const Icon(Icons.edit_calendar),
-                onTap: () async {
-                  final time = await showTimePicker(
-                    context: context,
-                    initialTime: const TimeOfDay(hour: 9, minute: 0),
-                  );
-                  if (time != null) {
-                    setModalState(() {
-                      selectedTime = '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
-                    });
-                  }
-                },
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-            FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
-              onPressed: () {
-                final title = titleCtrl.text.trim();
-                final body = bodyCtrl.text.trim();
-                if (body.isEmpty) return;
-
-                setState(() {
-                  _scheduledNotifs.add(ScheduledPushNotification(
-                    id: const Uuid().v4(),
-                    title: title.isEmpty ? '📢 Notification' : title,
-                    body: body,
-                    dailyTime: selectedTime,
-                    isEnabled: true,
-                  ));
-                });
-                Navigator.pop(ctx);
-              },
-              child: const Text('Add Time Slot'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _addPlan() {
-    showDialog(
-      context: context,
-      builder: (ctx) {
-        final nameCtrl = TextEditingController();
-        final daysCtrl = TextEditingController();
-        final priceCtrl = TextEditingController();
-        return AlertDialog(
-          title: const Text('Add Plan'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Plan Name (e.g. Monthly)')),
-              TextField(controller: daysCtrl, decoration: const InputDecoration(labelText: 'Days (e.g. 30)'), keyboardType: TextInputType.number),
-              TextField(controller: priceCtrl, decoration: const InputDecoration(labelText: 'Price (₹)'), keyboardType: TextInputType.number),
-            ],
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-            FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
-              onPressed: () {
-                final days = int.tryParse(daysCtrl.text) ?? 30;
-                final price = double.tryParse(priceCtrl.text) ?? 99;
-                if (nameCtrl.text.trim().isEmpty) return;
-
-                setState(() {
-                  _plans.add(SubscriptionPlan(name: nameCtrl.text.trim(), days: days, price: price));
-                });
-                Navigator.pop(ctx);
-              },
-              child: const Text('Add Plan'),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  void _addCustomThemeDialog() {
-    final nameCtrl = TextEditingController();
-    final hexCtrl = TextEditingController(text: 'E11D48');
-    int selectedHex = 0xFFE11D48;
-
-    final presetColors = [
-      0xFFE11D48, // Crimson Red
-      0xFF0284C7, // Electric Cyan
-      0xFF7C3AED, // Deep Violet
-      0xFFEA580C, // Fire Orange
-      0xFF059669, // Emerald Green
-      0xFFDB2777, // Hot Pink
-      0xFF4F46E5, // Indigo
-      0xFFD97706, // Amber Gold
-      0xFF0284C7, // Sky Blue
-      0xFF10B981, // Mint
-      0xFF8B5CF6, // Purple
-      0xFFDC2626, // Scarlet
-    ];
-
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) {
-          final currentColor = Color(selectedHex);
-
-          return AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-            title: const Row(
-              children: [
-                Icon(Icons.palette, color: AppColors.primary),
-                SizedBox(width: 8),
-                Text('Admin Theme Creation Tool'),
-              ],
-            ),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  TextField(
-                    controller: nameCtrl,
-                    autofocus: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Theme Name *',
-                      hintText: 'e.g. Festive Crimson, Royal Cyan',
-                      border: OutlineInputBorder(),
-                      isDense: true,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-
-                  // Custom Hex Code Input + Color Preview
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: hexCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Custom Hex Color (#)',
-                            prefixText: '#',
-                            hintText: 'E11D48',
-                            border: OutlineInputBorder(),
-                            isDense: true,
-                          ),
-                          onChanged: (val) {
-                            final cleanHex = val.replaceAll('#', '').trim();
-                            if (cleanHex.length == 6) {
-                              final parsedInt = int.tryParse('0xFF$cleanHex');
-                              if (parsedInt != null) {
-                                setModalState(() => selectedHex = parsedInt);
-                              }
-                            }
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      CircleAvatar(
-                        backgroundColor: currentColor,
-                        radius: 20,
-                        child: const Icon(Icons.palette, color: Colors.white, size: 18),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-
-                  const Text('Or Select Preset Color Swatch:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.grey)),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: presetColors.map((hex) {
-                      final isSel = selectedHex == hex;
-                      return GestureDetector(
-                        onTap: () {
-                          setModalState(() {
-                            selectedHex = hex;
-                            hexCtrl.text = hex.toRadixString(16).substring(2).toUpperCase();
-                          });
-                        },
-                        child: CircleAvatar(
-                          backgroundColor: Color(hex),
-                          radius: 18,
-                          child: isSel ? const Icon(Icons.check, color: Colors.white, size: 18) : null,
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Live Mockup App Preview Card
-                  const Text('Live App Interface Preview:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.grey)),
-                  const SizedBox(height: 8),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade100,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: Colors.grey.shade300),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Mini AppBar
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                          decoration: BoxDecoration(
-                            color: currentColor,
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: const Row(
-                            children: [
-                              Icon(Icons.account_balance_wallet, color: Colors.white, size: 16),
-                              SizedBox(width: 8),
-                              Text('Money Manage App', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
-                              Spacer(),
-                              Icon(Icons.stars, color: Colors.amber, size: 16),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Container(
-                                padding: const EdgeInsets.all(8),
-                                decoration: BoxDecoration(
-                                  color: currentColor.withValues(alpha: 0.15),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Text('Net Profit: ₹12,500', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: currentColor)),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            ElevatedButton(
-                              style: ElevatedButton.styleFrom(backgroundColor: currentColor, foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(horizontal: 8)),
-                              onPressed: null,
-                              child: const Text('Button', style: TextStyle(fontSize: 10, color: Colors.white)),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-              FilledButton.icon(
-                style: FilledButton.styleFrom(backgroundColor: currentColor),
-                icon: const Icon(Icons.publish, size: 16),
-                label: const Text('Publish Theme'),
-                onPressed: () async {
-                  final name = nameCtrl.text.trim();
-                  if (name.isEmpty) return;
-
-                  final newTheme = CustomAdminTheme(
-                    id: const Uuid().v4(),
-                    name: name,
-                    primaryColorHex: selectedHex,
-                  );
-
-                  setState(() {
-                    _customThemes.add(newTheme);
-                  });
-
-                  Navigator.pop(ctx);
-
-                  // Save & broadcast new theme to all users via Firestore instantly!
-                  try {
-                    final updatedConfig = AdminConfig(
-                      isForceUpdateEnabled: _isForceUpdateEnabled,
-                      targetVersion: _versionCtrl.text.trim(),
-                      updateMessage: _msgCtrl.text.trim(),
-                      updateUrl: _urlCtrl.text.trim(),
-                      adminEmail: _adminEmailCtrl.text.trim(),
-                      adminPassword: _pwdCtrl.text.trim(),
-                      upiId: _upiCtrl.text.trim(),
-                      adminWhatsApp: _waCtrl.text.trim(),
-                      broadcastMessage: _broadcastMsgCtrl.text.trim(),
-                      broadcastSeverity: _broadcastSeverity,
-                      broadcastStart: _broadcastStart,
-                      broadcastEnd: _broadcastEnd,
-                      plans: _plans,
-                      customThemes: _customThemes,
-                    );
-                    await AdminService().updateConfig(updatedConfig);
-                    if (mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('Theme "$name" published globally to all users!')),
-                      );
-                    }
-                  } catch (e) {
-                    debugPrint('Error publishing theme: $e');
-                  }
-                },
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
 
   void _showUserDetailsModal(BuildContext context, UserProfile user) {
     final daysCtrl = TextEditingController();
@@ -757,7 +294,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
             tabs: [
               Tab(icon: Icon(Icons.dashboard_outlined), text: 'Overview'),
               Tab(icon: Icon(Icons.people_outline), text: 'Users'),
-              Tab(icon: Icon(Icons.settings_suggest_outlined), text: 'Config & Alert'),
+              Tab(icon: Icon(Icons.settings_suggest_outlined), text: 'Studio Hub'),
             ],
           ),
         ),
@@ -854,27 +391,6 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                     ),
                   )),
               const SizedBox(height: 16),
-            ],
-
-            // Active Global Announcement Preview
-            if (_broadcastMsgCtrl.text.isNotEmpty) ...[
-              const Text('Active Global Announcement:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.blue.shade50,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: Colors.blue.shade300),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.campaign, color: Colors.blue),
-                    const SizedBox(width: 10),
-                    Expanded(child: Text(_broadcastMsgCtrl.text, style: const TextStyle(fontWeight: FontWeight.w600))),
-                  ],
-                ),
-              ),
             ],
           ],
         );
@@ -1039,447 +555,124 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
   }
 
   Widget _buildConfigTab() {
-    return Form(
-      key: _formKey,
-      child: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          // Master Theme Designer Studio Banner
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [Colors.purple.shade900, Colors.indigo.shade800],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.palette_outlined, color: Colors.amber, size: 28),
-                const SizedBox(width: 12),
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Master Theme Designer Studio', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
-                      Text('Design custom themes & live preview before publishing', style: TextStyle(color: Colors.white70, fontSize: 11)),
-                    ],
-                  ),
-                ),
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(backgroundColor: Colors.amber.shade800, foregroundColor: Colors.white),
-                  icon: const Icon(Icons.open_in_new, size: 16),
-                  label: const Text('Open Studio'),
-                  onPressed: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => AdminThemeDesignerScreen(currentConfig: widget.currentConfig),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
+    return StreamBuilder<AdminConfig>(
+      stream: AdminService().watchConfig(),
+      builder: (context, snapshot) {
+        final config = snapshot.data ?? widget.currentConfig;
 
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text('1. 📢 In-App Banner Announcement', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.grey)),
-              TextButton.icon(
-                icon: const Icon(Icons.restart_alt, size: 16, color: Colors.orange),
-                label: const Text('Reset Banner', style: TextStyle(color: Colors.orange, fontSize: 12, fontWeight: FontWeight.bold)),
-                onPressed: () {
-                  setState(() {
-                    _broadcastMsgCtrl.clear();
-                    _broadcastStart = null;
-                    _broadcastEnd = null;
-                    _broadcastSeverity = 'info';
-                  });
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Banner message & dates reset. Tap "Save & Broadcast" below to apply.')),
-                  );
-                },
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          TextFormField(
-            controller: _broadcastMsgCtrl,
-            decoration: const InputDecoration(
-              labelText: 'In-App Banner Message (shown inside app header)',
-              hintText: 'e.g. System Maintenance tonight at 11 PM',
-              border: OutlineInputBorder(),
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            const Text(
+              'Master Control Studio Hub',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black87),
             ),
-            maxLines: 2,
-          ),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<String>(
-            initialValue: _broadcastSeverity,
-            decoration: const InputDecoration(
-              labelText: 'Banner Severity Color',
-              border: OutlineInputBorder(),
-              isDense: true,
+            const SizedBox(height: 4),
+            const Text(
+              'Select any dedicated admin tool to manage themes, banners, notifications, app updates, subscription plans, or security.',
+              style: TextStyle(fontSize: 12, color: Colors.grey),
             ),
-            items: const [
-              DropdownMenuItem(value: 'info', child: Text('Info (Blue Banner)')),
-              DropdownMenuItem(value: 'warning', child: Text('Warning (Amber Banner)')),
-              DropdownMenuItem(value: 'critical', child: Text('Critical (Red Banner)')),
-            ],
-            onChanged: (val) {
-              if (val != null) setState(() => _broadcastSeverity = val);
-            },
-          ),
-          const SizedBox(height: 12),
-          const Text('In-App Banner Schedule & Expiry:', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  icon: const Icon(Icons.play_circle_outline, size: 16),
-                  label: Text(_broadcastStart == null ? 'Start: Immediate' : 'Start: ${DateFormat("dd MMM, hh:mm a").format(_broadcastStart!)}', style: const TextStyle(fontSize: 11)),
-                  onPressed: () async {
-                    final date = await showDatePicker(
-                      context: context,
-                      initialDate: _broadcastStart ?? DateTime.now(),
-                      firstDate: DateTime(2020),
-                      lastDate: DateTime(2030),
-                    );
-                    if (date != null && mounted) {
-                      final time = await showTimePicker(
-                        context: context,
-                        initialTime: TimeOfDay.fromDateTime(_broadcastStart ?? DateTime.now()),
-                      );
-                      if (time != null) {
-                        setState(() {
-                          _broadcastStart = DateTime(date.year, date.month, date.day, time.hour, time.minute);
-                        });
-                      }
-                    }
-                  },
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton.icon(
-                  icon: const Icon(Icons.timer_off_outlined, size: 16),
-                  label: Text(_broadcastEnd == null ? 'Expiry: No Limit' : 'Expiry: ${DateFormat("dd MMM, hh:mm a").format(_broadcastEnd!)}', style: const TextStyle(fontSize: 11)),
-                  onPressed: () async {
-                    final date = await showDatePicker(
-                      context: context,
-                      initialDate: _broadcastEnd ?? DateTime.now().add(const Duration(days: 1)),
-                      firstDate: DateTime(2020),
-                      lastDate: DateTime(2030),
-                    );
-                    if (date != null) {
-                      final time = await showTimePicker(
-                        context: context,
-                        initialTime: TimeOfDay.fromDateTime(_broadcastEnd ?? DateTime.now()),
-                      );
-                      if (time != null) {
-                        setState(() {
-                          _broadcastEnd = DateTime(date.year, date.month, date.day, time.hour, time.minute);
-                        });
-                      }
-                    }
-                  },
-                ),
-              ),
-            ],
-          ),
-          const Divider(height: 32),
+            const SizedBox(height: 16),
 
-          // 2. Mobile Push Notification Campaign Section
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text('2. 🔔 Mobile Push Notification Campaign', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.grey)),
-              TextButton.icon(
-                icon: const Icon(Icons.notifications_off_outlined, size: 16, color: Colors.red),
-                label: const Text('Reset Push Alert', style: TextStyle(color: Colors.red, fontSize: 12, fontWeight: FontWeight.bold)),
-                onPressed: () {
-                  setState(() {
-                    _isPushNotificationEnabled = false;
-                    _notifTitleCtrl.clear();
-                    _notifMsgCtrl.clear();
-                    _notificationScheduleType = 'immediate';
-                    _notificationDailyTime = '09:00';
-                  });
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Push notifications disabled & reset. Tap "Save & Broadcast" below to apply.')),
-                  );
-                },
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Enable Mobile Push Notification Alert', style: TextStyle(fontWeight: FontWeight.bold)),
-            subtitle: const Text('Pushes alerts directly to user phone status bar', style: TextStyle(fontSize: 12)),
-            value: _isPushNotificationEnabled,
-            onChanged: (val) => setState(() => _isPushNotificationEnabled = val),
-          ),
-          if (_isPushNotificationEnabled) ...[
-            const SizedBox(height: 10),
-            TextFormField(
-              controller: _notifTitleCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Push Notification Title',
-                hintText: 'e.g. 📢 Daily Payment Reminder',
-                border: OutlineInputBorder(),
-                isDense: true,
+            _buildToolStudioTile(
+              icon: Icons.palette_outlined,
+              color: Colors.purple.shade700,
+              title: 'Master Theme Designer Studio',
+              subtitle: 'Create, edit & publish custom themes with live phone mockup preview',
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => AdminThemeDesignerScreen(currentConfig: config)),
               ),
             ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _notifMsgCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Push Notification Message Body',
-                hintText: 'e.g. Don\'t forget to record your daily sales and settle cash drawer today!',
-                border: OutlineInputBorder(),
-              ),
-              maxLines: 2,
-            ),
-            const SizedBox(height: 12),
-            const Text('Delivery Mode:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 6),
-            SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(value: 'immediate', label: Text('⚡ Immediate Alert'), icon: Icon(Icons.flash_on)),
-                ButtonSegment(value: 'daily_time', label: Text('⏰ Daily Alarm Time'), icon: Icon(Icons.access_time)),
-              ],
-              selected: {_notificationScheduleType},
-              onSelectionChanged: (set) => setState(() => _notificationScheduleType = set.first),
-            ),
-            if (_notificationScheduleType == 'daily_time') ...[
-              const SizedBox(height: 10),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.alarm, color: AppColors.primary),
-                title: const Text('Primary Daily Push Notification Time'),
-                subtitle: Text('Fires daily alarm at $_notificationDailyTime on user\'s status bar', style: const TextStyle(fontWeight: FontWeight.bold)),
-                trailing: const Icon(Icons.edit_calendar),
-                onTap: () async {
-                  final time = await showTimePicker(
-                    context: context,
-                    initialTime: const TimeOfDay(hour: 9, minute: 0),
-                  );
-                  if (time != null && mounted) {
-                    setState(() {
-                      _notificationDailyTime = '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
-                    });
-                  }
-                },
-              ),
-              const SizedBox(height: 12),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text('Multi-Time Daily Alarm Slots:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                  TextButton.icon(
-                    onPressed: _addScheduledNotifDialog,
-                    icon: const Icon(Icons.add_alarm, size: 18),
-                    label: const Text('Add Time Slot', style: TextStyle(fontSize: 12)),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              if (_scheduledNotifs.isEmpty)
-                const Text('No additional time slots. (e.g. Add 09:00 AM Morning & 07:00 PM Evening messages)', style: TextStyle(fontSize: 11, color: Colors.grey)),
 
-              ..._scheduledNotifs.map((n) => Card(
-                    margin: const EdgeInsets.only(bottom: 6),
-                    child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-                      leading: const Icon(Icons.alarm, color: AppColors.primary),
-                      title: Text('${n.title} (${n.dailyTime})', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                      subtitle: Text(n.body, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11)),
-                      trailing: IconButton(
-                        icon: const Icon(Icons.delete, color: Colors.red, size: 18),
-                        onPressed: () => setState(() => _scheduledNotifs.remove(n)),
-                      ),
-                    ),
-                  )),
-            ],
+            _buildToolStudioTile(
+              icon: Icons.campaign_outlined,
+              color: Colors.blue.shade700,
+              title: 'In-App Banner Announcement',
+              subtitle: 'Configure header announcement banners, severity colors & expiry dates',
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => AdminBannerScreen(currentConfig: config)),
+              ),
+            ),
+
+            _buildToolStudioTile(
+              icon: Icons.notifications_active_outlined,
+              color: Colors.deepOrange.shade700,
+              title: 'Push Notification Campaign Studio',
+              subtitle: 'Schedule multi-time daily alarms (Morning/Evening) & immediate push alerts',
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => AdminPushNotificationScreen(currentConfig: config)),
+              ),
+            ),
+
+            _buildToolStudioTile(
+              icon: Icons.system_update_alt,
+              color: Colors.amber.shade900,
+              title: 'App Force Update & APK Release',
+              subtitle: 'Manage app version releases, target version numbers & APK download URLs',
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => AdminAppUpdateScreen(currentConfig: config)),
+              ),
+            ),
+
+            _buildToolStudioTile(
+              icon: Icons.qr_code_2,
+              color: Colors.green.shade700,
+              title: 'UPI & Subscription Plans Manager',
+              subtitle: 'Update receiving UPI ID, WhatsApp Support number & pricing plans',
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => AdminSubscriptionPlansScreen(currentConfig: config)),
+              ),
+            ),
+
+            _buildToolStudioTile(
+              icon: Icons.shield_outlined,
+              color: Colors.red.shade900,
+              title: 'Admin Security & Access Controls',
+              subtitle: 'Manage authorized Admin Email account and Admin Panel access password',
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => AdminSecurityScreen(currentConfig: config)),
+              ),
+            ),
           ],
-          const Divider(height: 32),
-          const SizedBox(height: 6),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                const Text('Quick Expiry: ', style: TextStyle(fontSize: 11, color: Colors.grey)),
-                ActionChip(
-                  label: const Text('+1 Day', style: TextStyle(fontSize: 11)),
-                  onPressed: () => setState(() => _broadcastEnd = DateTime.now().add(const Duration(days: 1))),
-                ),
-                const SizedBox(width: 6),
-                ActionChip(
-                  label: const Text('+3 Days', style: TextStyle(fontSize: 11)),
-                  onPressed: () => setState(() => _broadcastEnd = DateTime.now().add(const Duration(days: 3))),
-                ),
-                const SizedBox(width: 6),
-                ActionChip(
-                  label: const Text('+7 Days', style: TextStyle(fontSize: 11)),
-                  onPressed: () => setState(() => _broadcastEnd = DateTime.now().add(const Duration(days: 7))),
-                ),
-                const SizedBox(width: 6),
-                ActionChip(
-                  label: const Text('Clear Limits', style: TextStyle(fontSize: 11)),
-                  onPressed: () => setState(() {
-                    _broadcastStart = null;
-                    _broadcastEnd = null;
-                  }),
-                ),
-              ],
-            ),
-          ),
-          const Divider(height: 32),
+        );
+      },
+    );
+  }
 
-          const Text('App Update & APK Links', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.grey)),
-          const SizedBox(height: 8),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Enable Force Update Popup', style: TextStyle(fontWeight: FontWeight.bold)),
-            subtitle: const Text('When enabled (ON), shows update popup to all users when opening app', style: TextStyle(fontSize: 12)),
-            value: _isForceUpdateEnabled,
-            onChanged: (val) => setState(() => _isForceUpdateEnabled = val),
+  Widget _buildToolStudioTile({
+    required IconData icon,
+    required Color color,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      elevation: 2,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        onTap: onTap,
+        leading: Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(12),
           ),
-          const SizedBox(height: 12),
-          TextFormField(
-            controller: _versionCtrl,
-            decoration: const InputDecoration(
-              labelText: 'Target App Version (e.g. 1.0.0 or 2.1.0)',
-              hintText: '1.0.0',
-              border: OutlineInputBorder(),
-              isDense: true,
-            ),
-          ),
-          const SizedBox(height: 12),
-          TextFormField(
-            controller: _msgCtrl,
-            decoration: const InputDecoration(
-              labelText: 'Update Popup Message',
-              border: OutlineInputBorder(),
-            ),
-            maxLines: 2,
-            validator: (v) => v == null || v.isEmpty ? 'Cannot be empty' : null,
-          ),
-          const SizedBox(height: 12),
-          TextFormField(
-            controller: _urlCtrl,
-            decoration: const InputDecoration(
-              labelText: 'APK Download URL',
-              border: OutlineInputBorder(),
-            ),
-            validator: (v) {
-              if (v == null || v.isEmpty) return 'Cannot be empty';
-              if (!v.startsWith('http')) return 'Must be a valid URL';
-              return null;
-            },
-          ),
-          const Divider(height: 32),
-
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text('Admin Published Custom Themes', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.grey)),
-              TextButton.icon(onPressed: _addCustomThemeDialog, icon: const Icon(Icons.add), label: const Text('Add Theme')),
-            ],
-          ),
-          const SizedBox(height: 8),
-          if (_customThemes.isEmpty)
-            const Text('No admin custom themes created yet.', style: TextStyle(fontSize: 12, color: Colors.grey)),
-          ..._customThemes.map((t) => ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: CircleAvatar(backgroundColor: t.primaryColor, radius: 14),
-                title: Text(t.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: Text('Hex: #${t.primaryColorHex.toRadixString(16).toUpperCase()}'),
-                trailing: IconButton(
-                  icon: const Icon(Icons.delete, color: Colors.red),
-                  onPressed: () => setState(() => _customThemes.remove(t)),
-                ),
-              )),
-          const Divider(height: 32),
-
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text('UPI & Subscription Plans', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.grey)),
-              TextButton.icon(onPressed: _addPlan, icon: const Icon(Icons.add), label: const Text('Add Plan')),
-            ],
-          ),
-          const SizedBox(height: 12),
-          TextFormField(
-            controller: _upiCtrl,
-            decoration: const InputDecoration(
-              labelText: 'Admin Receiving UPI ID',
-              border: OutlineInputBorder(),
-            ),
-            validator: (v) => v == null || v.isEmpty ? 'Cannot be empty' : null,
-          ),
-          const SizedBox(height: 12),
-          TextFormField(
-            controller: _waCtrl,
-            decoration: const InputDecoration(
-              labelText: 'Admin WhatsApp Support Number',
-              border: OutlineInputBorder(),
-            ),
-            validator: (v) => v == null || v.isEmpty ? 'Cannot be empty' : null,
-          ),
-          const SizedBox(height: 12),
-          ..._plans.map((p) => ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: Text('${p.days} Days - ₹${p.price}'),
-                trailing: IconButton(
-                  icon: const Icon(Icons.delete, color: Colors.red),
-                  onPressed: () => setState(() => _plans.remove(p)),
-                ),
-              )),
-          const Divider(height: 32),
-
-          const Text('Admin Security & Access', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.grey)),
-          const SizedBox(height: 12),
-          TextFormField(
-            controller: _adminEmailCtrl,
-            decoration: const InputDecoration(
-              labelText: 'Authorized Admin Email Account',
-              border: OutlineInputBorder(),
-              helperText: 'Only this email account can access the Master Admin Control Panel',
-            ),
-            validator: (v) => v == null || v.isEmpty ? 'Cannot be empty' : null,
-          ),
-          const SizedBox(height: 12),
-          TextFormField(
-            controller: _pwdCtrl,
-            decoration: const InputDecoration(
-              labelText: 'Admin Panel Access Password',
-              border: OutlineInputBorder(),
-            ),
-            validator: (v) {
-              if (v == null || v.isEmpty) return 'Cannot be empty';
-              if (v.length < 4) return 'Password must be at least 4 characters';
-              return null;
-            },
-          ),
-          const SizedBox(height: 24),
-
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Colors.red.shade900,
-              minimumSize: const Size.fromHeight(50),
-            ),
-            onPressed: _saving ? null : _saveConfig,
-            child: _saving
-                ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                : const Text('Save & Broadcast Config Globally', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-          ),
-        ],
+          child: Icon(icon, color: color, size: 24),
+        ),
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+        subtitle: Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Text(subtitle, style: const TextStyle(fontSize: 11, color: Colors.grey)),
+        ),
+        trailing: Icon(Icons.arrow_forward_ios, size: 16, color: color),
       ),
     );
   }

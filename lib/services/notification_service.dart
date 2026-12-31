@@ -43,9 +43,14 @@ class NotificationService {
       );
 
       if (defaultTargetPlatform == TargetPlatform.android) {
-        await _plugin
-            .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
-            ?.requestNotificationsPermission();
+        final androidPlugin = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+        await androidPlugin?.requestNotificationsPermission();
+
+        // Delete legacy channels from old test versions to kill any ghost alarms!
+        try {
+          await androidPlugin?.deleteNotificationChannel('money_manage_admin_announcements_v1');
+          await androidPlugin?.deleteNotificationChannel('money_manage_daily_announcements_v1');
+        } catch (_) {}
       }
       
       _initCompleter!.complete();
@@ -87,7 +92,7 @@ class NotificationService {
       body,
       const NotificationDetails(
         android: AndroidNotificationDetails(
-          'money_manage_admin_announcements_v2',
+          'money_manage_admin_announcements_v5',
           'Admin Announcements',
           channelDescription: 'Notifications for broadcast admin announcements & alerts',
           importance: Importance.max,
@@ -114,7 +119,6 @@ class NotificationService {
   }) async {
     await init();
 
-    // Cancel all previous admin daily alarm slots in range 888880 to 888899!
     for (int id = adminDailyNotifStartId; id <= adminDailyNotifEndId; id++) {
       await _plugin.cancel(id);
     }
@@ -147,7 +151,7 @@ class NotificationService {
       tz.TZDateTime.from(scheduledDate, tz.local),
       const NotificationDetails(
         android: AndroidNotificationDetails(
-          'money_manage_daily_announcements_v2',
+          'money_manage_daily_announcements_v5',
           'Daily Admin Announcements',
           channelDescription: 'Daily scheduled admin notifications & alerts',
           importance: Importance.max,
@@ -172,7 +176,6 @@ class NotificationService {
   Future<void> scheduleMultipleDailyAdminNotifications(List<ScheduledPushNotification> notifications) async {
     await init();
 
-    // Cancel all previous admin daily alarm slots in range 888880 to 888899!
     for (int id = adminDailyNotifStartId; id <= adminDailyNotifEndId; id++) {
       await _plugin.cancel(id);
     }
@@ -211,7 +214,7 @@ class NotificationService {
       final int notifId = adminDailyNotifStartId + slotIdx;
       slotIdx++;
 
-      if (notifId > adminDailyNotifEndId) break; // Capped at 20 slots
+      if (notifId > adminDailyNotifEndId) break;
 
       await _plugin.zonedSchedule(
         notifId,
@@ -220,7 +223,7 @@ class NotificationService {
         tz.TZDateTime.from(scheduledDate, tz.local),
         const NotificationDetails(
           android: AndroidNotificationDetails(
-            'money_manage_daily_announcements_v2',
+            'money_manage_daily_announcements_v5',
             'Daily Admin Announcements',
             channelDescription: 'Daily scheduled admin notifications & alerts',
             importance: Importance.max,

@@ -126,6 +126,7 @@ class LedgerService {
 
   Future<String> addContact(LedgerContact c) async {
     final id = c.id.isNotEmpty ? c.id : _uuid.v4();
+    final double initialOpeningBal = c.openingBalance;
 
     String? matchedUid;
     if (c.phone.trim().isNotEmpty) {
@@ -153,7 +154,7 @@ class LedgerService {
       phone: c.phone,
       mode: c.mode,
       category: c.category,
-      openingBalance: c.openingBalance,
+      openingBalance: 0,
       createdAt: c.createdAt,
       photoUrl: c.photoUrl,
       linkedUid: matchedUid ?? c.linkedUid,
@@ -163,6 +164,25 @@ class LedgerService {
     );
 
     await _contacts.doc(id).set(newContact.toMap());
+
+    // If opening balance was entered, create an actual editable/deletable transaction entry!
+    if (initialOpeningBal != 0) {
+      try {
+        final openingTxn = LedgerTransaction(
+          id: _uuid.v4(),
+          contactId: id,
+          amount: initialOpeningBal.abs(),
+          direction: initialOpeningBal > 0 ? TxnDirection.gave : TxnDirection.got,
+          type: TransactionType.principal,
+          note: 'Opening Balance',
+          date: c.createdAt,
+          senderUid: _uid,
+        );
+        await addTransaction(openingTxn);
+      } catch (e) {
+        debugPrint('Error creating opening balance transaction: $e');
+      }
+    }
 
     if (newContact.linkedUid != null && newContact.enableSync) {
       try {
@@ -218,7 +238,7 @@ class LedgerService {
       phone: c.phone,
       mode: c.mode,
       category: c.category,
-      openingBalance: c.openingBalance,
+      openingBalance: 0,
       createdAt: c.createdAt,
       photoUrl: c.photoUrl,
       linkedUid: matchedUid,
@@ -264,36 +284,15 @@ class LedgerService {
 
   Future<void> deleteContact(String contactId) async {
     final contactDoc = await _contacts.doc(contactId).get();
-    String? linkedUid;
-    String? creatorUid;
     bool is2WaySynced = false;
+    String? creatorUid;
 
     if (contactDoc.exists && contactDoc.data() != null) {
       final contact = LedgerContact.fromMap(contactDoc.id, contactDoc.data()!);
       is2WaySynced = contact.isLinked && contact.enableSync;
-      linkedUid = contact.linkedUid;
       creatorUid = contact.creatorUid;
 
       if (contact.isReadOnlyFor(_uid)) {
-        throw Exception('🔒 Action Blocked: This 2-way synced account is managed by the account owner. Only the owner can delete this account.');
-      }
-    }
-
-    final syncedDocRef = _db.collection('synced_ledgers').doc(contactId);
-    final syncedSnap = await syncedDocRef.get();
-
-    if (syncedSnap.exists && syncedSnap.data() != null) {
-      is2WaySynced = true;
-      final sData = syncedSnap.data()!;
-      creatorUid ??= sData['creatorUid'];
-      final List participants = sData['participantUids'] ?? [];
-      if (linkedUid == null && participants.isNotEmpty) {
-        linkedUid = participants.firstWhere((id) => id != _uid, orElse: () => '').toString();
-      }
-
-      final bool enableSync = sData['enableSync'] ?? true;
-      final String syncPerm = sData['syncPermission'] ?? 'both';
-      if (enableSync && syncPerm == 'creator_only' && creatorUid != null && creatorUid != _uid) {
         throw Exception('🔒 Action Blocked: This 2-way synced account is managed by the account owner. Only the owner can delete this account.');
       }
     }
@@ -309,32 +308,46 @@ class LedgerService {
       batch.delete(doc.reference);
     }
 
-    if (is2WaySynced && syncedSnap.exists) {
+    // ONLY query synced_ledgers if the contact IS actually 2-way synced!
+    if (is2WaySynced) {
       try {
-        final sData = syncedSnap.data() ?? {};
-        final List participants = sData['participantUids'] ?? [];
+        final syncedDocRef = _db.collection('synced_ledgers').doc(contactId);
+        final syncedSnap = await syncedDocRef.get();
 
-        final sharedTxns = await syncedDocRef.collection('transactions').get();
-        for (final doc in sharedTxns.docs) {
-          try {
-            await NotificationService().cancelReminder(doc.id.hashCode);
-          } catch (_) {}
-          batch.delete(doc.reference);
-        }
+        if (syncedSnap.exists && syncedSnap.data() != null) {
+          final sData = syncedSnap.data()!;
+          creatorUid ??= sData['creatorUid'];
+          final List participants = sData['participantUids'] ?? [];
 
-        batch.delete(syncedDocRef);
+          final bool enableSync = sData['enableSync'] ?? true;
+          final String syncPerm = sData['syncPermission'] ?? 'both';
+          if (enableSync && syncPerm == 'creator_only' && creatorUid != null && creatorUid != _uid) {
+            throw Exception('🔒 Action Blocked: This 2-way synced account is managed by the account owner. Only the owner can delete this account.');
+          }
 
-        for (final partUid in participants) {
-          final pStr = partUid.toString();
-          final partContactRef = _db.collection('users').doc(pStr).collection('contacts').doc(contactId);
-          batch.delete(partContactRef);
+          final sharedTxns = await syncedDocRef.collection('transactions').get();
+          for (final doc in sharedTxns.docs) {
+            try {
+              await NotificationService().cancelReminder(doc.id.hashCode);
+            } catch (_) {}
+            batch.delete(doc.reference);
+          }
 
-          final partTxns = await _db.collection('users').doc(pStr).collection('transactions').where('contactId', isEqualTo: contactId).get();
-          for (final tDoc in partTxns.docs) {
-            batch.delete(tDoc.reference);
+          batch.delete(syncedDocRef);
+
+          for (final partUid in participants) {
+            final pStr = partUid.toString();
+            final partContactRef = _db.collection('users').doc(pStr).collection('contacts').doc(contactId);
+            batch.delete(partContactRef);
+
+            final partTxns = await _db.collection('users').doc(pStr).collection('transactions').where('contactId', isEqualTo: contactId).get();
+            for (final tDoc in partTxns.docs) {
+              batch.delete(tDoc.reference);
+            }
           }
         }
       } catch (e) {
+        if (e.toString().contains('Action Blocked')) rethrow;
         debugPrint('Error deleting shared 2-way ledger and participant copies: $e');
       }
     }
