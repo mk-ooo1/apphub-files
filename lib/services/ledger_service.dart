@@ -275,7 +275,7 @@ class LedgerService {
       creatorUid = contact.creatorUid;
 
       if (contact.isReadOnlyFor(_uid)) {
-        throw Exception('ReadOnly: Only the account owner can delete this 2-way synced account.');
+        throw Exception('🔒 Action Blocked: This 2-way synced account is managed by the account owner. Only the owner can delete this account.');
       }
     }
 
@@ -294,7 +294,7 @@ class LedgerService {
       final bool enableSync = sData['enableSync'] ?? true;
       final String syncPerm = sData['syncPermission'] ?? 'both';
       if (enableSync && syncPerm == 'creator_only' && creatorUid != null && creatorUid != _uid) {
-        throw Exception('ReadOnly: Only the account owner can delete this 2-way synced account.');
+        throw Exception('🔒 Action Blocked: This 2-way synced account is managed by the account owner. Only the owner can delete this account.');
       }
     }
 
@@ -575,6 +575,44 @@ class LedgerService {
     }
 
     await _txns.doc(id).delete();
+  }
+
+  Future<void> clearAllTransactionsForContact(String contactId) async {
+    final contactDoc = await _contacts.doc(contactId).get();
+    if (contactDoc.exists && contactDoc.data() != null) {
+      final contact = LedgerContact.fromMap(contactDoc.id, contactDoc.data()!);
+      if (contact.isReadOnlyFor(_uid)) {
+        throw Exception('ReadOnly: Only the account owner can clear transactions in this account.');
+      }
+    }
+
+    final batch = _db.batch();
+
+    final txns = await _txns.where('contactId', isEqualTo: contactId).get();
+    for (final doc in txns.docs) {
+      try {
+        await NotificationService().cancelReminder(doc.id.hashCode);
+      } catch (_) {}
+      batch.delete(doc.reference);
+    }
+
+    try {
+      final sharedTxns = await _db.collection('synced_ledgers').doc(contactId).collection('transactions').get();
+      for (final doc in sharedTxns.docs) {
+        final data = doc.data();
+        final String senderUid = data['senderUid'] ?? '';
+        if (senderUid.isEmpty || senderUid == _uid) {
+          try {
+            await NotificationService().cancelReminder(doc.id.hashCode);
+          } catch (_) {}
+          batch.delete(doc.reference);
+        }
+      }
+    } catch (e) {
+      debugPrint('Error clearing shared 2-way transactions: $e');
+    }
+
+    await batch.commit();
   }
 
   Future<void> deleteAllUserData() async {

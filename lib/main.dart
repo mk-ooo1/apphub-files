@@ -10,6 +10,7 @@ import 'services/notification_service.dart';
 import 'services/locale_provider.dart';
 import 'services/user_prefs_provider.dart';
 import 'services/security_service.dart';
+import 'services/admin_service.dart';
 import 'services/ledger_service.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/auth_screen.dart';
@@ -86,6 +87,14 @@ class _AppContentSwitcherState extends State<AppContentSwitcher> {
 
       await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
       await NotificationService().init(timeZoneName: prefs.timezone);
+
+      // Clean up any stale admin announcement alarms on startup if disabled or reset!
+      try {
+        final config = await AdminService().getConfig();
+        if (!config.isPushNotificationActive) {
+          await NotificationService().cancelAdminAnnouncementNotifications();
+        }
+      } catch (_) {}
       
       // Check if PIN is set
       final hasPin = await SecurityService().hasPin();

@@ -1618,22 +1618,22 @@ class _ContactTile extends StatelessWidget {
                 ),
               ),
               if (contact.isLinked) ...[
-                const SizedBox(width: 6),
+                const SizedBox(width: 4),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
                   decoration: BoxDecoration(
                     color: Colors.blue.shade50,
                     borderRadius: BorderRadius.circular(4),
-                    border: Border.all(color: Colors.blue.shade200),
+                    border: Border.all(color: Colors.blue.shade200, width: 0.8),
                   ),
                   child: const Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.sync, size: 10, color: Colors.blue),
-                      SizedBox(width: 3),
+                      Icon(Icons.sync, size: 9, color: Colors.blue),
+                      SizedBox(width: 2),
                       Text(
-                        '2-WAY SYNC',
-                        style: TextStyle(fontSize: 9, color: Colors.blue, fontWeight: FontWeight.bold),
+                        '2-Way',
+                        style: TextStyle(fontSize: 8.5, color: Colors.blue, fontWeight: FontWeight.bold),
                       ),
                     ],
                   ),

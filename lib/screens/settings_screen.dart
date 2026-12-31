@@ -47,9 +47,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _devTapCount = 0;
       ScaffoldMessenger.of(context).clearSnackBars();
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Access Denied: Only Administrator account ($allowedEmail) can access Admin Panel.'),
-          backgroundColor: Colors.red,
+        const SnackBar(
+          content: Text('🕵️ Shhh! You discovered a secret developer door! Only the Super Admin holds the master key 🔑'),
+          backgroundColor: AppColors.primary,
+          duration: Duration(seconds: 3),
         ),
       );
       return;

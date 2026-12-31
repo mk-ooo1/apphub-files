@@ -16,7 +16,8 @@ class NotificationService {
   Completer<void>? _initCompleter;
 
   static const int adminInstantNotifId = 888888;
-  static const int adminDailyNotifId = 888889;
+  static const int adminDailyNotifStartId = 888880;
+  static const int adminDailyNotifEndId = 888899;
 
   Future<void> init({String timeZoneName = 'Asia/Kolkata'}) async {
     if (_initCompleter != null) return _initCompleter!.future;
@@ -64,8 +65,8 @@ class NotificationService {
   Future<void> cancelAdminAnnouncementNotifications() async {
     await init();
     await _plugin.cancel(adminInstantNotifId);
-    for (int i = 0; i < 10; i++) {
-      await _plugin.cancel(adminDailyNotifId + i);
+    for (int id = adminDailyNotifStartId; id <= adminDailyNotifEndId; id++) {
+      await _plugin.cancel(id);
     }
   }
 
@@ -86,7 +87,7 @@ class NotificationService {
       body,
       const NotificationDetails(
         android: AndroidNotificationDetails(
-          'money_manage_admin_announcements_v1',
+          'money_manage_admin_announcements_v2',
           'Admin Announcements',
           channelDescription: 'Notifications for broadcast admin announcements & alerts',
           importance: Importance.max,
@@ -113,6 +114,11 @@ class NotificationService {
   }) async {
     await init();
 
+    // Cancel all previous admin daily alarm slots in range 888880 to 888899!
+    for (int id = adminDailyNotifStartId; id <= adminDailyNotifEndId; id++) {
+      await _plugin.cancel(id);
+    }
+
     final now = DateTime.now();
     var scheduledDate = DateTime(now.year, now.month, now.day, hour, minute);
     if (scheduledDate.isBefore(now)) {
@@ -135,13 +141,13 @@ class NotificationService {
         : AndroidScheduleMode.inexactAllowWhileIdle;
 
     await _plugin.zonedSchedule(
-      adminDailyNotifId,
+      adminDailyNotifStartId,
       title,
       body,
       tz.TZDateTime.from(scheduledDate, tz.local),
       const NotificationDetails(
         android: AndroidNotificationDetails(
-          'money_manage_daily_announcements_v1',
+          'money_manage_daily_announcements_v2',
           'Daily Admin Announcements',
           channelDescription: 'Daily scheduled admin notifications & alerts',
           importance: Importance.max,
@@ -158,7 +164,7 @@ class NotificationService {
       ),
       androidScheduleMode: scheduleMode,
       uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
-      matchDateTimeComponents: DateTimeComponents.time, // Daily recurring alarm!
+      matchDateTimeComponents: DateTimeComponents.time,
       payload: 'daily_broadcast_announcement',
     );
   }
@@ -166,9 +172,9 @@ class NotificationService {
   Future<void> scheduleMultipleDailyAdminNotifications(List<ScheduledPushNotification> notifications) async {
     await init();
 
-    // Cancel existing admin daily alarm slots (IDs 888889 to 888899)
-    for (int i = 0; i < 10; i++) {
-      await _plugin.cancel(adminDailyNotifId + i);
+    // Cancel all previous admin daily alarm slots in range 888880 to 888899!
+    for (int id = adminDailyNotifStartId; id <= adminDailyNotifEndId; id++) {
+      await _plugin.cancel(id);
     }
 
     int slotIdx = 0;
@@ -202,8 +208,10 @@ class NotificationService {
           ? AndroidScheduleMode.exactAllowWhileIdle
           : AndroidScheduleMode.inexactAllowWhileIdle;
 
-      final int notifId = adminDailyNotifId + slotIdx;
+      final int notifId = adminDailyNotifStartId + slotIdx;
       slotIdx++;
+
+      if (notifId > adminDailyNotifEndId) break; // Capped at 20 slots
 
       await _plugin.zonedSchedule(
         notifId,
@@ -212,7 +220,7 @@ class NotificationService {
         tz.TZDateTime.from(scheduledDate, tz.local),
         const NotificationDetails(
           android: AndroidNotificationDetails(
-            'money_manage_daily_announcements_v1',
+            'money_manage_daily_announcements_v2',
             'Daily Admin Announcements',
             channelDescription: 'Daily scheduled admin notifications & alerts',
             importance: Importance.max,

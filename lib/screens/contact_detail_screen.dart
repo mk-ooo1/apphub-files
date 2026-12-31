@@ -72,6 +72,56 @@ class _ContactDetailScreenState extends State<ContactDetailScreen> {
     }
   }
 
+  void _showClearTransactionsDialog(BuildContext context) {
+    final currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    if (widget.contact.isReadOnlyFor(currentUid)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('🔒 Read-Only: Only the account owner (${widget.contact.name}) can clear transactions.')),
+      );
+      return;
+    }
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Row(
+          children: [
+            const Icon(Icons.cleaning_services_outlined, color: Colors.orange),
+            const SizedBox(width: 8),
+            Expanded(child: Text('Clear Transactions for ${widget.contact.name}?')),
+          ],
+        ),
+        content: Text(
+          'Are you sure you want to clear all transaction history for "${widget.contact.name}"? The contact profile will remain, but all transaction entries will be permanently deleted.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.orange.shade900),
+            onPressed: () async {
+              Navigator.pop(ctx);
+              try {
+                await _service.clearAllTransactionsForContact(widget.contact.id);
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('All transactions cleared for ${widget.contact.name}')),
+                  );
+                }
+              } catch (e) {
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(e.toString().replaceAll('Exception: ', ''))),
+                  );
+                }
+              }
+            },
+            child: const Text('Clear Transactions'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _exportLedger(List<LedgerTransaction> txns, bool isPdf) async {
     if (isPdf) {
       AdvancePdfExportSheet.show(
@@ -276,15 +326,15 @@ class _ContactDetailScreenState extends State<ContactDetailScreen> {
                 children: [
                   Expanded(child: Text(widget.contact.name, overflow: TextOverflow.ellipsis)),
                   if (widget.contact.isLinked) ...[
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 4),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
                       decoration: BoxDecoration(color: Colors.blue.shade100, borderRadius: BorderRadius.circular(4)),
                       child: const Row(
                         children: [
-                          Icon(Icons.sync, size: 12, color: Colors.blue),
+                          Icon(Icons.sync, size: 9, color: Colors.blue),
                           SizedBox(width: 2),
-                          Text('2-WAY SYNC', style: TextStyle(fontSize: 9, color: Colors.blue, fontWeight: FontWeight.bold)),
+                          Text('2-WAY', style: TextStyle(fontSize: 8.5, color: Colors.blue, fontWeight: FontWeight.bold)),
                         ],
                       ),
                     ),
@@ -298,12 +348,31 @@ class _ContactDetailScreenState extends State<ContactDetailScreen> {
                   onPressed: () => _showSmsReminderDialog(context, LedgerService.contactBalance(widget.contact, txns)),
                 ),
                 PopupMenuButton<String>(
-                  icon: const Icon(Icons.file_download_outlined),
-                  tooltip: l10n.exportReport,
-                  onSelected: (v) => _exportLedger(txns, v == 'pdf'),
+                  icon: const Icon(Icons.more_vert),
+                  tooltip: 'More Options',
+                  onSelected: (v) {
+                    if (v == 'pdf') {
+                      _exportLedger(txns, true);
+                    } else if (v == 'csv') {
+                      _exportLedger(txns, false);
+                    } else if (v == 'clear_txns') {
+                      _showClearTransactionsDialog(context);
+                    }
+                  },
                   itemBuilder: (_) => [
                     PopupMenuItem(value: 'pdf', child: Text(l10n.exportPdf)),
                     PopupMenuItem(value: 'csv', child: Text(l10n.exportCsv)),
+                    const PopupMenuDivider(),
+                    const PopupMenuItem(
+                      value: 'clear_txns',
+                      child: Row(
+                        children: [
+                          Icon(Icons.cleaning_services_outlined, color: Colors.orange, size: 18),
+                          SizedBox(width: 8),
+                          Text('Clear All Transactions', style: TextStyle(color: Colors.orange, fontWeight: FontWeight.bold)),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
                 IconButton(
@@ -338,8 +407,18 @@ class _ContactDetailScreenState extends State<ContactDetailScreen> {
                           if (context.mounted) Navigator.pop(context);
                         } catch (e) {
                           if (context.mounted) {
+                            String humanMsg = 'Unable to delete contact.';
+                            final raw = e.toString().toLowerCase();
+                            if (raw.contains('readonly') || raw.contains('owner') || raw.contains('permission') || raw.contains('action blocked')) {
+                              humanMsg = '🔒 Action Blocked: This 2-way synced account is managed by the account owner (${widget.contact.name}). Only the owner can delete it.';
+                            } else {
+                              humanMsg = e.toString().replaceAll('Exception: ', '');
+                            }
                             ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text(e.toString().replaceAll('Exception: ', ''))),
+                              SnackBar(
+                                content: Text(humanMsg),
+                                backgroundColor: Colors.orange.shade900,
+                              ),
                             );
                           }
                         }
@@ -361,15 +440,15 @@ class _ContactDetailScreenState extends State<ContactDetailScreen> {
                 children: [
                   Expanded(child: Text(widget.contact.name, overflow: TextOverflow.ellipsis)),
                   if (widget.contact.isLinked) ...[
-                    const SizedBox(width: 6),
+                    const SizedBox(width: 4),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
                       decoration: BoxDecoration(color: Colors.blue.shade100, borderRadius: BorderRadius.circular(4)),
                       child: const Row(
                         children: [
-                          Icon(Icons.sync, size: 12, color: Colors.blue),
+                          Icon(Icons.sync, size: 9, color: Colors.blue),
                           SizedBox(width: 2),
-                          Text('2-WAY SYNC', style: TextStyle(fontSize: 9, color: Colors.blue, fontWeight: FontWeight.bold)),
+                          Text('2-WAY', style: TextStyle(fontSize: 8.5, color: Colors.blue, fontWeight: FontWeight.bold)),
                         ],
                       ),
                     ),
@@ -383,12 +462,31 @@ class _ContactDetailScreenState extends State<ContactDetailScreen> {
                   onPressed: () => _showSmsReminderDialog(context, LedgerService.contactBalance(widget.contact, txns)),
                 ),
                 PopupMenuButton<String>(
-                  icon: const Icon(Icons.file_download_outlined),
-                  tooltip: l10n.exportReport,
-                  onSelected: (v) => _exportLedger(txns, v == 'pdf'),
+                  icon: const Icon(Icons.more_vert),
+                  tooltip: 'More Options',
+                  onSelected: (v) {
+                    if (v == 'pdf') {
+                      _exportLedger(txns, true);
+                    } else if (v == 'csv') {
+                      _exportLedger(txns, false);
+                    } else if (v == 'clear_txns') {
+                      _showClearTransactionsDialog(context);
+                    }
+                  },
                   itemBuilder: (_) => [
                     PopupMenuItem(value: 'pdf', child: Text(l10n.exportPdf)),
                     PopupMenuItem(value: 'csv', child: Text(l10n.exportCsv)),
+                    const PopupMenuDivider(),
+                    const PopupMenuItem(
+                      value: 'clear_txns',
+                      child: Row(
+                        children: [
+                          Icon(Icons.cleaning_services_outlined, color: Colors.orange, size: 18),
+                          SizedBox(width: 8),
+                          Text('Clear All Transactions', style: TextStyle(color: Colors.orange, fontWeight: FontWeight.bold)),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
                 IconButton(
@@ -423,8 +521,18 @@ class _ContactDetailScreenState extends State<ContactDetailScreen> {
                           if (context.mounted) Navigator.pop(context);
                         } catch (e) {
                           if (context.mounted) {
+                            String humanMsg = 'Unable to delete contact.';
+                            final raw = e.toString().toLowerCase();
+                            if (raw.contains('readonly') || raw.contains('owner') || raw.contains('permission') || raw.contains('action blocked')) {
+                              humanMsg = '🔒 Action Blocked: This 2-way synced account is managed by the account owner (${widget.contact.name}). Only the owner can delete it.';
+                            } else {
+                              humanMsg = e.toString().replaceAll('Exception: ', '');
+                            }
                             ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text(e.toString().replaceAll('Exception: ', ''))),
+                              SnackBar(
+                                content: Text(humanMsg),
+                                backgroundColor: Colors.orange.shade900,
+                              ),
                             );
                           }
                         }
